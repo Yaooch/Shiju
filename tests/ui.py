@@ -32,6 +32,10 @@ with sync_playwright() as api:
  ev("Phone.links=''")
  assert p.locator('#upgrade').inner_text()=='检查更新'
  click('#upgrade');assert ev('window.updated')==True
+ ev("receive('checking','1')")
+ assert p.locator('#upgrade').is_disabled() and p.locator('#upgrade').inner_text()=='检查中…'
+ ev("receive('checking','')")
+ assert p.locator('#upgrade').is_enabled() and p.locator('#upgrade').inner_text()=='检查更新'
  click('#setup button');click('.empty .ink')
  raw='https://jade-replies-7w2k.oddparrot32.chatgpt.site/#q='+p.evaluate('a=>encodeURIComponent(JSON.stringify(a))',[rows[0][:4]])
  p.fill('#raw',raw);click('#import'); assert ev('state.feed.length')==1

@@ -75,7 +75,7 @@ section{font-size:14px}section button{margin-top:8px}section p{white-space:pre-w
 <p id="remind">后台提醒可能延迟，5 分钟选稿请留意 Dot 消息。</p>
 <p id="fallback">也可以从 Dot 分享拾句链接，单次导入评论。</p>
 <button class="soft" onclick="showPaste('')">导入评论链接或名单</button>
-<div class="row" style="margin-top:15px;border-top:1px solid var(--line);padding-top:10px"><small class="grow">拾句 1.2.2</small><button class="soft" id="upgrade" onclick="Phone.update()">检查更新</button></div></dialog>
+<div class="row" style="margin-top:15px;border-top:1px solid var(--line);padding-top:10px"><small class="grow">拾句 1.2.3</small><button class="soft" id="upgrade" onclick="Phone.update()">检查更新</button></div></dialog>
 <dialog id="input"><h2>导入评论</h2><p>支持拾句链接、01 评论文件内容、评论数组或每行一条 X 原帖链接。会自动去重并保留之前的进度。</p><textarea id="raw" placeholder="粘贴到这里"></textarea><p id="err"></p>
 <div class="row"><button class="grow" onclick="$('input').close()">取消</button><button class="primary grow" id="import">导入</button></div></dialog>
 <dialog id="confirm"><h2 id="prompt"></h2><p id="detail"></p><div class="row"><button class="grow" onclick="$('confirm').close()">返回</button><button class="primary grow" id="yes">确认</button></div></dialog>
@@ -279,6 +279,12 @@ function sync(){
 $('notice').onclick=()=>{go('feed');scrollTo(0,0)}
 function receive(op,s){
  try{
+  if(op==='checking'){
+   let button=$('upgrade')
+   button.disabled=!!s
+   button.textContent=s?'检查中…':'检查更新'
+   return
+  }
   if(op==='login'){
    $('bind').disabled=s.endsWith('…')
    if(s)$('driveHint').textContent=s

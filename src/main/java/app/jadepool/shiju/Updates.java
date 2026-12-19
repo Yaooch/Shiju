@@ -33,9 +33,9 @@ public final class Updates extends FileProvider {
     static void check(Main m,boolean manual){
         long now=System.currentTimeMillis();
         if(!manual && now-m.prefs.getLong("checked",0)<21600000)return;
-        if(m.checking){if(manual)note(m,"正在检查更新");return;}
+        if(m.checking)return;
         m.checking=true;
-        if(manual)note(m,"正在检查更新");
+        m.call("checking","1");
         new Thread(()->{
             HttpURLConnection h=null;
             File tmp=null;
@@ -70,14 +70,30 @@ public final class Updates extends FileProvider {
                     if(m.isDestroyed())return;
                     m.prefs.edit().putLong("checked",now).apply();
                     if(!newer){if(manual)note(m,"当前已是最新版本 "+local.versionName);return;}
-                    new AlertDialog.Builder(m).setTitle("拾句 "+local.versionName+" → "+update.versionName)
+                    AlertDialog dialog=new AlertDialog.Builder(m).setTitle("拾句 "+local.versionName+" → "+update.versionName)
                         .setMessage("已验证安装包签名。现在更新？").setNegativeButton("稍后",null)
-                        .setPositiveButton("更新",(d,i)->install(m,update.versionCode,true)).show();
+                        .setPositiveButton("更新",(d,i)->install(m,update.versionCode,true)).create();
+                    showConfirmation(dialog);
                 });
             }catch(SecurityException e){note(m,"更新包身份校验失败，已停止");}
             catch(Exception e){if(manual)note(m,"无法检查更新，请检查能否访问 GitHub");}
-            finally{if(tmp!=null)tmp.delete();if(h!=null)h.disconnect();m.checking=false;}
+            finally{
+                if(tmp!=null)tmp.delete();
+                if(h!=null)h.disconnect();
+                m.runOnUiThread(()->{m.checking=false;m.call("checking","");});
+            }
         }).start();
+    }
+
+    static void showConfirmation(AlertDialog dialog){
+        dialog.setCanceledOnTouchOutside(false);
+        dialog.show();
+        // Ignore taps already in progress when the prompt appears.
+        for(int id:new int[]{AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_POSITIVE}){
+            Button b=dialog.getButton(id);
+            b.setEnabled(false);
+            b.postDelayed(()->b.setEnabled(true),500);
+        }
     }
 
     static PackageInfo verify(Context c,File file)throws Exception{
