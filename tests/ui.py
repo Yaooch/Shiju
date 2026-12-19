@@ -7,7 +7,7 @@ with sync_playwright() as api:
  errors=[]
  p.on('pageerror',lambda e: errors.append(str(e)))
  p.route("https://shiju.invalid/",lambda r:r.fulfill(content_type="text/html",body=pagefile))
- p.add_init_script("""window.Phone={links:'',connected(){return !!window.connected},update(c){window.updated=c},linked(){return Phone.links},open(url){window.lastURL=url;receive('opened',url)},sync(){receive('done','')},decide(s){window.sent=JSON.parse(s);receive('saved',s)}}""")
+ p.add_init_script("""window.Phone={links:'',hasDrive(){return !!window.hasDriveApp},drive(){window.launched=true},update(){window.updated=true},linked(){return Phone.links},open(url){window.lastURL=url;receive('opened',url)},sync(){receive('done','')},decide(s){window.sent=JSON.parse(s);receive('saved',s)}}""")
  p.goto('https://shiju.invalid/'); p.set_default_timeout(1800)
  def shot(name):
   p.screenshot(path='/tmp/'+name+'.png')
@@ -22,14 +22,18 @@ with sync_playwright() as api:
  shot('empty')
  click('#settings')
  assert 'Google Drive' in p.locator('#setup').inner_text()
- click('#upgrade');assert ev('window.updated')==False
- ev("window.connected=true;receive('updateStatus','')")
+ assert p.locator('#bind').is_hidden()
+ click('#drive');assert ev('window.launched')
+ ev("window.hasDriveApp=true;receive('resume','')")
+ assert p.locator('#bind').is_visible()
  assert p.locator('#upgrade').inner_text()=='检查更新'
- click('#auth');assert ev('window.updated')==True
+ click('#upgrade');assert ev('window.updated')==True
  click('#setup button');click('.empty .ink')
  raw='https://jade-replies-7w2k.oddparrot32.chatgpt.site/#q='+p.evaluate('a=>encodeURIComponent(JSON.stringify(a))',[rows[0][:4]])
  p.fill('#raw',raw);click('#import'); assert ev('state.feed.length')==1
  assert p.locator('[data-op=swap]').count()==0
+ recv('paste',{'type':'feed','rows':[rows[0][:4]]});click('#import')
+ assert ev('state.feed.length')==1 and not p.locator('#input').is_visible()
  ev('localStorage.clear()');p.reload();ev("Phone.links='feed posts decision'")
  recv('feed',{'rows':rows});ev('$("toast").hidden=true');shot('feed')
  assert ev("state.feed.length")==9
@@ -55,5 +59,5 @@ with sync_playwright() as api:
  assert ev('document.documentElement.scrollWidth')<=320
  shot('dark')
  assert not errors,errors
- print('PASS: import, duplicate filtering, edit, swap, URL, undo, skip, restore, scroll, persistence, selection, cancel, cutoff, narrow screen')
+ print('PASS: Drive detection, update button, comment file, import, duplicate filtering, edit, swap, URL, undo, skip, restore, scroll, persistence, selection, cancel, cutoff, narrow screen')
  b.close()

@@ -68,14 +68,15 @@ section{font-size:14px}section button{margin-top:8px}section p{white-space:pre-w
 <main id="list"></main>
 <nav><button id="feedTab" class="on"></button><button id="postTab"></button></nav>
 <dialog id="setup"><div class="row"><h2 class="grow">同步与导入</h2><button onclick="this.closest('dialog').close()">关闭</button></div>
-<p>点下方按钮，打开左上角 ☰ → Google Drive → 我的云端硬盘 → 拾句。长按多选 01、02、03，也可以逐个选。<br>没有云盘入口？请先安装并登录 Google Drive。不要选「下载」里的副本。</p>
+<p id="driveHint"></p>
+<div class="row" style="flex-wrap:wrap"><button id="bind" class="primary" onclick="Phone.bind()">选择云盘文件</button><button id="drive" class="soft" onclick="Phone.drive()"></button></div>
 <div id="badge"></div>
-<div class="row"><button class="primary" onclick="Phone.bind()">选择云盘文件</button><button class="soft" onclick="sync()">立即刷新</button></div>
-<button class="ink" id="alerts" onclick="Phone.notifyPosts()">开启主帖提醒</button>
-<p>后台提醒可能延迟，5 分钟选稿请留意 Dot 消息。</p>
-<button class="soft" onclick="showPaste('')">导入旧链接或名单</button>
-<div class="row" style="margin-top:15px;border-top:1px solid var(--line);padding-top:10px"><small class="grow">拾句 1.1.0</small><button class="ink" id="auth" onclick="Phone.update(true)" hidden>授权</button><button class="soft" id="upgrade" onclick="Phone.update(false)">连接 GitHub 更新</button></div></dialog>
-<dialog id="input"><h2>导入评论</h2><p>支持拾句链接、评论数组，或每行一条 X 原帖链接。会自动去重并保留之前的进度。</p><textarea id="raw" placeholder="粘贴到这里"></textarea><p id="err"></p>
+<div class="row"><button id="refresh" class="soft" onclick="sync()">立即刷新</button><button class="ink" id="alerts" onclick="Phone.notifyPosts()">开启主帖提醒</button></div>
+<p id="remind">后台提醒可能延迟，5 分钟选稿请留意 Dot 消息。</p>
+<p id="fallback">没有云盘入口？从 Dot 分享拾句链接，或在 Drive 将 01-评论.txt「发送副本」给拾句。每次只导入这一批。</p>
+<button class="soft" onclick="showPaste('')">导入评论链接或名单</button>
+<div class="row" style="margin-top:15px;border-top:1px solid var(--line);padding-top:10px"><small class="grow">拾句 1.1.1</small><button class="soft" id="upgrade" onclick="Phone.update()">检查更新</button></div></dialog>
+<dialog id="input"><h2>导入评论</h2><p>支持拾句链接、01 评论文件内容、评论数组或每行一条 X 原帖链接。会自动去重并保留之前的进度。</p><textarea id="raw" placeholder="粘贴到这里"></textarea><p id="err"></p>
 <div class="row"><button class="grow" onclick="$('input').close()">取消</button><button class="primary grow" id="import">导入</button></div></dialog>
 <dialog id="confirm"><h2 id="prompt"></h2><p id="detail"></p><div class="row"><button class="grow" onclick="$('confirm').close()">返回</button><button class="primary grow" id="yes">确认</button></div></dialog>
 <button id="toast" hidden></button>
@@ -242,12 +243,15 @@ function back(){
 $('feedTab').onclick=()=>go('feed');$('postTab').onclick=()=>go('posts')
 $('history').onclick=()=>go(tab,!hist)
 function badge(){
- let connected=Phone.connected&&Phone.connected()
- $('auth').hidden=!connected
- $('upgrade').textContent=connected?'检查更新':'连接 GitHub 更新'
  let f=linked()
  $('badge').textContent=['feed','posts','decision'].map((x,i)=>(f.includes(x)?'✓ ':'○ ')+['评论','主帖','选择'][i]).join('　')
- $('alerts').hidden=!f.includes('posts')
+ let drive=Phone.hasDrive(),all=f.length===3
+ $('driveHint').textContent=all?'已连接 3 个文件，打开拾句或下拉即可刷新。':drive?'点「选择云盘文件」，从左上角 ☰ 进入 Google Drive → 拾句，选 01、02、03。':'未检测到 Google Drive。要自动同步，请先安装并登录，再回到拾句。'
+ $('drive').textContent=drive?'打开 Drive':'安装 Google Drive'
+ $('bind').hidden=!drive&&!f.length
+ $('badge').hidden=$('refresh').hidden=!f.length
+ $('fallback').hidden=all
+ $('remind').hidden=$('alerts').hidden=!f.includes('posts')
 }
 function setup(){badge();$('setup').showModal()}
 $('settings').onclick=setup
@@ -255,6 +259,11 @@ function showPaste(s){$('setup').close();$('raw').value=s||'';$('err').textConte
 $('import').onclick=()=>{
  try{
   let s=$('raw').value.trim()
+  if(s.startsWith('{')){
+   let file=JSON.parse(s)
+   if(file.type!=='feed'||!Array.isArray(file.rows))throw Error()
+   s=JSON.stringify(file.rows)
+  }
   if(s.includes('#q=')&&!s.startsWith('['))s=decodeURIComponent(s.split('#q=')[1].split(/\s/)[0])
   let rows=s.startsWith('[')?JSON.parse(s):s.split(/\n+/).map(line=>{
    let m=line.trim().match(/^https:\/\/(?:www\.)?(?:x|twitter)\.com\/(\w+)\/status\/(\d+)(?:[/?#].*)?$/)
@@ -270,7 +279,7 @@ function sync(){
 $('notice').onclick=()=>{go('feed');scrollTo(0,0)}
 function receive(op,s){
  try{
-  if(op==='updateStatus')return badge()
+  if(op==='resume')return badge()
   if(op==='goPosts')return go('posts')
   if(op==='paste')return showPaste(s)
   if(op==='tip')return tip(s)

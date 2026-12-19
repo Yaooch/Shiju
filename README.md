@@ -1,4 +1,4 @@
-# 拾句 1.1.0
+# 拾句 1.1.1
 
 桌面和页首沿用拾句网页标签的四格图标，原图来自 https://jade-replies-7w2k.oddparrot32.chatgpt.site/_sites/dispatch-assets/favicon.svg 。
 
@@ -9,7 +9,7 @@
 1. 在手机上安装或启用 Google Drive，登录放有「拾句」文件夹的账号。用平时的默认浏览器登录 X，确认账号。建议使用 Chrome。
 2. 安装 Shiju.apk，打开「连接 Google Drive → 选择云盘文件」。在系统文件选择器侧栏打开 Google Drive → 我的云端硬盘 → 拾句，长按选择三个 TXT 文件。若不能多选，用右上角同步按钮逐一选择。请直接选择云端原文件，下载副本不会跟着更新。03 需要写入权限。
 3. 连接后打开拾句或下拉刷新。01 存评论，02 存主帖候选和结果，03 存最新选择。初始文件为空。显示旧内容时，先在 Drive 确认文件已同步。网络和文件提供程序可能有缓存。
-4. 已有拾句链接可以直接从分享菜单发送给拾句，或在右上角「同步与导入」粘贴。旧格式通常只有一句。若导入单条 X 链接需自己补评论。
+4. 如果侧栏没有 Drive，可在 Drive 里对 01-评论.txt 选择「发送副本 → 拾句」，确认导入当批评论，不会建立自动同步。已有拾句链接可以直接从分享菜单发送给拾句，或在右上角「同步与导入」粘贴。旧格式通常只有一句。若导入单条 X 链接需自己补评论。
 
 ## 日常使用
 
@@ -18,16 +18,15 @@
 - 「发帖」可编辑、选一条或全部跳过。提交后请看 Dot 确认。应用会把选择写入 03，只有云端执行任务读取该记录并回写结果后才算处理。时间紧或改变主意请直接通知 Dot。手机不自动发帖，倒计时结束也不等于已发送。选择按最新一轮处理。
 - 可选安卓后台提醒采用系统调度，最短检查间隔 15 分钟，可能错过短窗口，仍请留意 Dot 消息。
 
-## 私有更新
+## 安装和更新
 
-1. 安装 1.1.0 后打开右上角同步按钮，点「连接 GitHub 更新 → 去创建」。使用能访问 Yaooch/Shiju 的账号。
-2. 在 GitHub 的 Repository access 选 Only select repositories，只选 Shiju。Contents 设为 Read-only，保留系统附带的 Metadata 只读，其他权限不选。到期时间可自行缩短。
-3. 生成后仅粘贴回拾句的本机授权框，点「保存并检查」。首次连通并验证安装包后，使用 Android Keystore 在本机加密保存。不要把令牌发给别人或写进项目。要撤销访问可在 GitHub 删除令牌，在拾句的「授权」中断开。
-4. 打开拾句或返回前台时自动检查，两次成功检查间隔至少 6 小时。也可点「检查更新」。程序读取私有仓库默认分支的 dist/Shiju.apk，对包名、签名和版本进行核验。仅更新更高版本，发现新版后点「更新」，按 Android 提示允许此来源并确认安装。不会静默安装。
+[下载最新版 Shiju.apk](https://github.com/Yaooch/Shiju/releases/latest/download/Shiju.apk)，直接覆盖安装，保留原有进度。从 1.1.1 开始，检查更新无需 GitHub 账号或令牌。若曾为旧版创建专用令牌，可在 GitHub 设置中撤销。
+
+打开拾句或回到前台时，自动从 GitHub Releases 下载最新版小安装包，成功后 6 小时内不重复检查。右上角「同步与导入 → 检查更新」可手动触发。程序核验包名、签名和版本，只有更高版本才提示更新。按 Android 提示允许此来源并确认安装。
 
 ## 构建
 
-Linux，JDK 21，Android SDK Platform 35 与 Build Tools 35.0.0，另需 zip 和 OpenSSL。设置 ANDROID_HOME 后执行 bash build.sh。输出 Shiju.apk。也可分别设置 ANDROID_JAR 和 BUILD_TOOLS。首次构建会生成个人签名文件及口令，默认在 ~/.shiju 下，需妥善保管。源代码包不含签名私钥。重新签名的包无法覆盖不同签名的已安装版本。发布时在 AndroidManifest.xml 递增 versionCode 和 versionName，更新页面的版本标签，并用原签名运行 bash release.sh。成功后将 dist/Shiju.apk 与源码一起提交至默认分支。私钥和密码不得入库。
+Linux，JDK 21，Android SDK Platform 35 与 Build Tools 35.0.0，另需 zip 和 OpenSSL。设置 ANDROID_HOME 后执行 bash build.sh。输出 Shiju.apk。也可分别设置 ANDROID_JAR 和 BUILD_TOOLS。首次构建会生成个人签名文件及口令，默认在 ~/.shiju 下，需妥善保管。源代码包不含签名私钥。重新签名的包无法覆盖不同签名的已安装版本。发布时在 AndroidManifest.xml 递增 versionCode 和 versionName，更新页面的版本标签，并用原签名运行 bash release.sh。将 dist/Shiju.apk 与源码一起提交，用相同版本号发布正式 Release，附件名必须为 Shiju.apk。私钥和密码不得入库。
 
 ## 同步协议
 

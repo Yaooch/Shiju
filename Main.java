@@ -14,18 +14,18 @@ import java.util.concurrent.*;
 import org.json.*;
 
 public class Main extends Activity {
+    static final String DRIVE="com.google.android.apps.docs";
     static final String[] files={"feed","posts","decision"};
     final ExecutorService io=Executors.newSingleThreadExecutor();
     WebView page;
     SharedPreferences prefs;
-    String shared;
     boolean ready, busy;
     volatile boolean checking;
-    volatile int updateEpoch;
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         prefs=getSharedPreferences("sync",0);
+        if(prefs.contains("shiju.update"))prefs.edit().remove("shiju.update").remove("checked").apply();
         page=new WebView(this);
         FrameLayout root=new FrameLayout(this);
         root.addView(page);
@@ -45,26 +45,36 @@ public class Main extends Activity {
         page.setWebViewClient(new WebViewClient(){
             public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}
             public void onPageFinished(WebView v,String url){
-                ready=true; deliver(); refresh(); Updates.check(Main.this,false,null);
+                ready=true; deliver(); refresh(); Updates.check(Main.this,false);
             }
         });
-        shared=text(getIntent());
         try {
             page.loadDataWithBaseURL("https://shiju.invalid/",read(getAssets().open("index.html")),"text/html","utf-8",null);
         } catch(IOException e){throw new IllegalStateException(e);}
     }
 
-    static String text(Intent i){
-        return Intent.ACTION_SEND.equals(i.getAction()) ? i.getStringExtra(Intent.EXTRA_TEXT) : null;
-    }
     void deliver(){
-        if(shared!=null){call("paste",shared); shared=null;}
+        Intent i=getIntent();
+        if(Intent.ACTION_SEND.equals(i.getAction())){
+            CharSequence text=i.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            Parcelable stream=i.getParcelableExtra(Intent.EXTRA_STREAM);
+            i.removeExtra(Intent.EXTRA_STREAM);i.removeExtra(Intent.EXTRA_TEXT);
+            if(stream instanceof Uri && "content".equals(((Uri)stream).getScheme())){
+                io.execute(()->{
+                    try{
+                        JSONObject feed=new JSONObject(read(getContentResolver().openInputStream((Uri)stream)));
+                        if(!"feed".equals(feed.getString("type")))throw new IOException();
+                        call("paste",feed.getJSONArray("rows").toString());
+                    }catch(Exception e){Updates.note(this,"请选择 01-评论.txt，或粘贴拾句链接");}
+                });
+            }else if(text!=null)call("paste",text.toString());
+        }
         if(getIntent().getBooleanExtra("posts",false)){call("goPosts","");getIntent().removeExtra("posts");}
     }
     @Override protected void onNewIntent(Intent i){
-        super.onNewIntent(i);setIntent(i);shared=text(i);if(ready)deliver();
+        super.onNewIntent(i);setIntent(i);if(ready)deliver();
     }
-    @Override protected void onResume(){super.onResume(); if(ready){refresh();Updates.check(this,false,null);}}
+    @Override protected void onResume(){super.onResume(); if(ready){call("resume","");refresh();Updates.check(this,false);}}
     @Override protected void onDestroy(){io.shutdown();page.destroy();super.onDestroy();}
     @Override public void onBackPressed(){
         page.evaluateJavascript("back()",r->{if(!"true".equals(r))moveTaskToBack(true);});
@@ -115,7 +125,7 @@ public class Main extends Activity {
                 Uri uri=clip==null?data.getData():clip.getItemAt(i).getUri();
                 if(!"content".equals(uri.getScheme()))continue;
                 android.content.pm.ProviderInfo provider=getPackageManager().resolveContentProvider(uri.getAuthority(),0);
-                if(provider!=null && !"com.google.android.apps.docs".equals(provider.packageName))local=true;
+                if(provider==null||!DRIVE.equals(provider.packageName)){local=true;continue;}
                 String f=new JSONObject(read(getContentResolver().openInputStream(uri))).getString("type");
                 if(!java.util.Arrays.asList(files).contains(f))continue;
                 int mode=f.equals("decision")?3:1;
@@ -127,24 +137,31 @@ public class Main extends Activity {
                 }catch(Exception ignored){}
             }catch(Exception ignored){}
             int count=n;boolean warn=local;
-            runOnUiThread(()->{call("bound",""+count);if(warn&&count>0)Updates.note(this,"选中的文件可能是本地副本，云同步请从侧栏进入 Google Drive"); refresh();});
+            runOnUiThread(()->{call("bound",""+count);if(warn)Updates.note(this,"未连接本地副本。请从侧栏选择 Google Drive 原文件"); refresh();});
         });
     }
     class Bridge {
-        @JavascriptInterface public boolean connected(){return prefs.contains(Updates.KEY);}
-        @JavascriptInterface public void update(boolean config){
-            runOnUiThread(()->{if(config)Updates.configure(Main.this);else Updates.check(Main.this,true,null);});
-        }
+        @JavascriptInterface public void update(){runOnUiThread(()->Updates.check(Main.this,true));}
         @JavascriptInterface public void sync(){runOnUiThread(Main.this::refresh);}
         @JavascriptInterface public String linked(){
             String keys="";
             for(String f:files)if(prefs.contains(f))keys+=f+" ";
             return keys;
         }
+        @JavascriptInterface public boolean hasDrive(){return getPackageManager().getLaunchIntentForPackage(DRIVE)!=null;}
+        @JavascriptInterface public void drive(){
+            runOnUiThread(()->{
+                Intent app=getPackageManager().getLaunchIntentForPackage(DRIVE);
+                try{startActivity(app!=null?app:new Intent(Intent.ACTION_VIEW,Uri.parse("https://play.google.com/store/apps/details?id="+DRIVE)));}
+                catch(ActivityNotFoundException e){Updates.note(Main.this,"请在应用商店搜索 Google Drive");}
+            });
+        }
         @JavascriptInterface public void bind(){
-            runOnUiThread(()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+            runOnUiThread(()->{try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true)
-                .addFlags(3|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),8));
+                .addFlags(3|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),8);}
+                catch(ActivityNotFoundException e){Updates.note(Main.this,"系统文件选择器不可用，请分享拾句链接导入");}
+            });
         }
         @JavascriptInterface public void notifyPosts(){
             runOnUiThread(()->{
