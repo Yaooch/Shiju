@@ -1,0 +1,14 @@
+/Shiju.apk
+*.p12
+*.pass
+*.jks
+*.keystore
+*.idsig
+*.pem
+.env*
+.idea/
+local.properties
+*.log
+*.pyc
+__pycache__/
+.DS_Store
