@@ -3,7 +3,7 @@ package app.jadepool.shiju;
 import android.app.AlertDialog;
 import android.content.*;
 import android.content.pm.*;
-import android.database.Cursor;
+import androidx.core.content.FileProvider;
 import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
@@ -12,23 +12,20 @@ import java.io.*;
 import java.net.*;
 import java.util.Arrays;
 
-public final class Updates extends ContentProvider {
+public final class Updates extends FileProvider {
     static final String URL_APK = "https://github.com/Yaooch/Shiju/releases/latest/download/Shiju.apk";
-    static final Uri APK = Uri.parse("content://app.jadepool.shiju.updates/Shiju.apk");
     static final int INSTALL_SETTINGS = 41;
-    private static File apk(Context c){return new File(c.getCacheDir(),"Shiju.apk");}
-
-    // An unexported, read-only URI for a single verified package.
-    public boolean onCreate(){return true;}
-    public String getType(Uri u){return "application/vnd.android.package-archive";}
-    public ParcelFileDescriptor openFile(Uri u,String mode)throws FileNotFoundException{
-        if(!APK.equals(u)||!"r".equals(mode))throw new FileNotFoundException();
-        return ParcelFileDescriptor.open(apk(getContext()),ParcelFileDescriptor.MODE_READ_ONLY);
+    private static File apk(Context c,int version){
+        return new File(c.getCacheDir(),"updates/Shiju-"+version+".apk");
     }
-    public Cursor query(Uri u,String[] p,String s,String[] a,String o){return null;}
-    public Uri insert(Uri u,ContentValues v){throw new UnsupportedOperationException();}
-    public int update(Uri u,ContentValues v,String s,String[] a){return 0;}
-    public int delete(Uri u,String s,String[] a){return 0;}
+    static void cleanup(Context c,int installed){
+        new File(c.getCacheDir(),"Shiju.apk").delete();
+        File[] files=apk(c,installed).getParentFile().listFiles();
+        if(files!=null)for(File f:files){
+            String n=f.getName();
+            if(n.matches("Shiju-[0-9]{1,10}[.]apk") && Long.parseLong(n.substring(6,n.length()-4))<=installed)f.delete();
+        }
+    }
 
     static void note(Main m,String text){
         m.runOnUiThread(()->Toast.makeText(m,text,Toast.LENGTH_LONG).show());
@@ -41,8 +38,9 @@ public final class Updates extends ContentProvider {
         if(manual)note(m,"正在检查更新");
         new Thread(()->{
             HttpURLConnection h=null;
-            File tmp=new File(m.getCacheDir(),"incoming.apk");
+            File tmp=null;
             try{
+                tmp=File.createTempFile("incoming-",".apk",m.getCacheDir());
                 h=(HttpURLConnection)new URL(URL_APK).openConnection();
                 h.setConnectTimeout(10000);h.setReadTimeout(30000);h.setUseCaches(false);h.setInstanceFollowRedirects(true);
                 h.setRequestProperty("User-Agent","Shiju-Android");
@@ -62,18 +60,23 @@ public final class Updates extends ContentProvider {
                 PackageInfo local=m.getPackageManager().getPackageInfo(m.getPackageName(),0);
                 boolean newer=update.versionCode>local.versionCode;
                 if(m.isDestroyed())return;
-                if(newer&&!tmp.renameTo(apk(m)))throw new IOException();
+                cleanup(m,local.versionCode);
+                if(newer){
+                    File target=apk(m,update.versionCode);
+                    target.getParentFile().mkdirs();
+                    if(!tmp.renameTo(target))throw new IOException();
+                }
                 m.runOnUiThread(()->{
                     if(m.isDestroyed())return;
                     m.prefs.edit().putLong("checked",now).apply();
                     if(!newer){if(manual)note(m,"当前已是最新版本 "+local.versionName);return;}
-                    new AlertDialog.Builder(m).setTitle("拾句 "+update.versionName)
+                    new AlertDialog.Builder(m).setTitle("拾句 "+local.versionName+" → "+update.versionName)
                         .setMessage("已验证安装包签名。现在更新？").setNegativeButton("稍后",null)
-                        .setPositiveButton("更新",(d,i)->install(m,true)).show();
+                        .setPositiveButton("更新",(d,i)->install(m,update.versionCode,true)).show();
                 });
             }catch(SecurityException e){note(m,"更新包身份校验失败，已停止");}
             catch(Exception e){if(manual)note(m,"无法检查更新，请检查能否访问 GitHub");}
-            finally{tmp.delete();if(h!=null)h.disconnect();m.checking=false;}
+            finally{if(tmp!=null)tmp.delete();if(h!=null)h.disconnect();m.checking=false;}
         }).start();
     }
 
@@ -85,17 +88,28 @@ public final class Updates extends ContentProvider {
             local.signatures.length==0||!Arrays.equals(local.signatures,next.signatures))throw new SecurityException();
         return next;
     }
-    static void install(Main m,boolean ask){
+    static void authorized(Main m){
+        int version=m.prefs.getInt("pendingInstall",0);
+        m.prefs.edit().remove("pendingInstall").apply();
+        if(version>0)install(m,version,false);
+    }
+    static void install(Main m,int version,boolean ask){
         try{
             PackageManager pm=m.getPackageManager();
             if(!pm.canRequestPackageInstalls()){
-                if(ask)m.startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                if(ask){
+                    m.prefs.edit().putInt("pendingInstall",version).apply();
+                    m.startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:"+m.getPackageName())),INSTALL_SETTINGS);
+                }
                 else note(m,"已取消安装");
                 return;
             }
-            if(verify(m,apk(m)).versionCode<=pm.getPackageInfo(m.getPackageName(),0).versionCode)return;
-            m.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(APK,"application/vnd.android.package-archive")
+            File file=apk(m,version);
+            if(verify(m,file).versionCode!=version||version<=pm.getPackageInfo(m.getPackageName(),0).versionCode)
+                throw new SecurityException();
+            Uri uri=getUriForFile(m,m.getPackageName()+".updates",file);
+            m.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
         }catch(Exception e){note(m,"无法打开安装程序，请重新检查更新");}
     }

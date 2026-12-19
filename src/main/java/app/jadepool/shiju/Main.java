@@ -140,7 +140,7 @@ public class Main extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
-        if(code==Updates.INSTALL_SETTINGS){Updates.install(this,false);return;}
+        if(code==Updates.INSTALL_SETTINGS){Updates.authorized(this);return;}
         if(code!=42)return;
         if(result!=RESULT_OK||data==null){loginDone("已取消授权");return;}
         try{login(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data));}
