@@ -1,15 +1,14 @@
-# 拾句 1.1.1
+# 拾句 1.2.0
 
 桌面和页首沿用拾句网页标签的四格图标，原图来自 https://jade-replies-7w2k.oddparrot32.chatgpt.site/_sites/dispatch-assets/favicon.svg 。
 
-安卓 8.0 及以上。界面用系统 WebView 加载包内单页，Java 处理文件选择、网页回复和可选提醒。使用系统文件选择器的单文件授权，不要求整个云盘或手机存储的访问权。X 登录状态由浏览器管理。应用不含账号密钥、统计 SDK 或 X API 客户端。
+安卓 8.0 及以上。使用系统 WebView 显示包内页面，使用浏览器登录 X。可通过 Google Play 服务授权云盘，也可直接导入评论链接。
 
 ## 首次使用
 
-1. 在手机上安装或启用 Google Drive，登录放有「拾句」文件夹的账号。用平时的默认浏览器登录 X，确认账号。建议使用 Chrome。
-2. 安装 Shiju.apk，打开「连接 Google Drive → 选择云盘文件」。在系统文件选择器侧栏打开 Google Drive → 我的云端硬盘 → 拾句，长按选择三个 TXT 文件。若不能多选，用右上角同步按钮逐一选择。请直接选择云端原文件，下载副本不会跟着更新。03 需要写入权限。
-3. 连接后打开拾句或下拉刷新。01 存评论，02 存主帖候选和结果，03 存最新选择。初始文件为空。显示旧内容时，先在 Drive 确认文件已同步。网络和文件提供程序可能有缓存。
-4. 如果侧栏没有 Drive，可在 Drive 里对 01-评论.txt 选择「发送副本 → 拾句」，确认导入当批评论，不会建立自动同步。已有拾句链接可以直接从分享菜单发送给拾句，或在右上角「同步与导入」粘贴。旧格式通常只有一句。若导入单条 X 链接需自己补评论。
+1. 安装 Shiju.apk，点「连接 Google Drive → 登录 Google」，选和 Dot 使用的云盘相同的账号。应用只申请 drive.file 权限，自动在云端「拾句同步」目录创建三个私有文件。首次打开时没有评论和主帖。无需系统文件选择器。
+2. 在 Dot 配置同一文件夹的读写规则。01 存评论，02 存主帖候选和结果，03 存最新选择。打开拾句或下拉时同步。已授权旧文件的用户可继续使用原通道，改用 Google 登录时不会自动迁移旧文件。
+3. 也可从分享菜单发送拾句链接或 01-评论.txt 给拾句，或粘贴评论列表，仅导入当批内容。没有 Google Play 服务仍可使用这个入口。
 
 ## 日常使用
 
@@ -26,7 +25,9 @@
 
 ## 构建
 
-Linux，JDK 21，Android SDK Platform 35 与 Build Tools 35.0.0，另需 zip 和 OpenSSL。设置 ANDROID_HOME 后执行 bash build.sh。输出 Shiju.apk。也可分别设置 ANDROID_JAR 和 BUILD_TOOLS。首次构建会生成个人签名文件及口令，默认在 ~/.shiju 下，需妥善保管。源代码包不含签名私钥。重新签名的包无法覆盖不同签名的已安装版本。发布时在 AndroidManifest.xml 递增 versionCode 和 versionName，更新页面的版本标签，并用原签名运行 bash release.sh。将 dist/Shiju.apk 与源码一起提交，用相同版本号发布正式 Release，附件名必须为 Shiju.apk。私钥和密码不得入库。
+Linux，JDK 21，Gradle 8.10.2，Android SDK Platform 35 与 Build Tools 35.0.0，另需 OpenSSL。设置 ANDROID_HOME 后执行 bash build.sh。输出 Shiju.apk。首次构建会生成个人签名文件及口令，默认在 ~/.shiju 下，需妥善保管。源代码包不含签名私钥。重新签名的包无法覆盖不同签名的已安装版本。发布时在 AndroidManifest.xml 递增 versionCode 和 versionName，更新页面的版本标签，并用原签名运行 bash release.sh。将 dist/Shiju.apk 与源码一起提交，用相同版本号发布正式 Release，附件名必须为 Shiju.apk。私钥和密码不得入库。
+
+自行构建时，在 Google Cloud 启用 Drive API，配置 Google Auth Platform 的应用信息和测试账号。为包名 app.jadepool.shiju 与自己的签名证书 SHA-1 创建 Android OAuth 客户端。Google Play 服务根据包名和签名识别客户端，无需将客户端密钥放入 APK。
 
 ## 同步协议
 

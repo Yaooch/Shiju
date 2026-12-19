@@ -69,13 +69,13 @@ section{font-size:14px}section button{margin-top:8px}section p{white-space:pre-w
 <nav><button id="feedTab" class="on"></button><button id="postTab"></button></nav>
 <dialog id="setup"><div class="row"><h2 class="grow">同步与导入</h2><button onclick="this.closest('dialog').close()">关闭</button></div>
 <p id="driveHint"></p>
-<div class="row" style="flex-wrap:wrap"><button id="bind" class="primary" onclick="Phone.bind()">选择云盘文件</button><button id="drive" class="soft" onclick="Phone.drive()"></button></div>
+<button id="bind" class="primary" onclick="Phone.bind()">登录 Google</button>
 <div id="badge"></div>
 <div class="row"><button id="refresh" class="soft" onclick="sync()">立即刷新</button><button class="ink" id="alerts" onclick="Phone.notifyPosts()">开启主帖提醒</button></div>
 <p id="remind">后台提醒可能延迟，5 分钟选稿请留意 Dot 消息。</p>
-<p id="fallback">没有云盘入口？从 Dot 分享拾句链接，或在 Drive 将 01-评论.txt「发送副本」给拾句。每次只导入这一批。</p>
+<p id="fallback">也可以从 Dot 分享拾句链接，单次导入评论。</p>
 <button class="soft" onclick="showPaste('')">导入评论链接或名单</button>
-<div class="row" style="margin-top:15px;border-top:1px solid var(--line);padding-top:10px"><small class="grow">拾句 1.1.1</small><button class="soft" id="upgrade" onclick="Phone.update()">检查更新</button></div></dialog>
+<div class="row" style="margin-top:15px;border-top:1px solid var(--line);padding-top:10px"><small class="grow">拾句 1.2.0</small><button class="soft" id="upgrade" onclick="Phone.update()">检查更新</button></div></dialog>
 <dialog id="input"><h2>导入评论</h2><p>支持拾句链接、01 评论文件内容、评论数组或每行一条 X 原帖链接。会自动去重并保留之前的进度。</p><textarea id="raw" placeholder="粘贴到这里"></textarea><p id="err"></p>
 <div class="row"><button class="grow" onclick="$('input').close()">取消</button><button class="primary grow" id="import">导入</button></div></dialog>
 <dialog id="confirm"><h2 id="prompt"></h2><p id="detail"></p><div class="row"><button class="grow" onclick="$('confirm').close()">返回</button><button class="primary grow" id="yes">确认</button></div></dialog>
@@ -154,7 +154,7 @@ function empty(){
  let needs=!linked().includes(tab==='feed'?'feed':'posts')
  let title=hist?'暂无记录':needs?'接收 Dot 的'+(tab==='feed'?'评论':'主帖'):(tab==='feed'?'暂时没有待评论的帖子':'还没有新候选')
  return '<div class="empty"><svg width="144" height="105" viewBox="0 0 144 105"><g fill="var(--tint)"><rect x="21" y="24" width="96" height="62" rx="15" transform="rotate(-12 69 55)"/><circle cx="12" cy="77" r="3"/><circle cx="133" cy="35" r="4"/></g><g transform="rotate(6 75 54)"><path d="M45 22h62q14 0 14 14v29q0 14-14 14H70L53 93V79h-8q-14 0-14-14V36q0-14 14-14" fill="var(--paper)" stroke="var(--blue)" stroke-width="2.6"/><path d="M49 44h53M49 58h34" stroke="var(--blue)" stroke-width="4" stroke-linecap="round"/></g></svg>'+
- '<h2>'+title+'</h2>'+(hist?'':needs?'<p class="dim">首次连接后，下拉即可同步新内容</p><button class="primary" onclick="setup()">连接 Google Drive</button>'+(tab==='feed'?'<button class="ink" onclick="showPaste()">导入拾句链接</button>':''):'<p class="dim">打开拾句或下拉刷新，查看新内容</p><button class="soft" onclick="sync()">刷新</button>')+'</div>'
+ '<h2>'+title+'</h2>'+(hist?'':needs?'<p class="dim">登录后自动同步，无需选择文件</p><button class="primary" onclick="setup()">连接 Google Drive</button>'+(tab==='feed'?'<button class="ink" onclick="showPaste()">导入拾句链接</button>':''):'<p class="dim">打开拾句或下拉刷新，查看新内容</p><button class="soft" onclick="sync()">刷新</button>')+'</div>'
 }
 function mark(r,s){
  let old=anchor(),y=scrollY;r.status=s;save();render();restore(old)
@@ -211,7 +211,7 @@ function choose(i){
  let text=i?draft(r,i-1).trim():''
  if(i&&!text)return tip('正文不能为空')
  $('prompt').textContent=i?'提交第 '+i+' 条给 Dot？':'跳过本轮全部候选？'
- $('detail').textContent='选择会写入 03 文件。请以 Dot 确认为准，临近截止时请直接告知 Dot。'
+ $('detail').textContent='选择会同步到云盘。请以 Dot 确认为准，临近截止时请直接告知 Dot。'
  $('confirm').showModal()
  $('yes').onclick=()=>{
   $('confirm').close()
@@ -245,12 +245,12 @@ $('history').onclick=()=>go(tab,!hist)
 function badge(){
  let f=linked()
  $('badge').textContent=['feed','posts','decision'].map((x,i)=>(f.includes(x)?'✓ ':'○ ')+['评论','主帖','选择'][i]).join('　')
- let drive=Phone.hasDrive(),all=f.length===3
- $('driveHint').textContent=all?'已连接 3 个文件，打开拾句或下拉即可刷新。':drive?'点「选择云盘文件」，从左上角 ☰ 进入 Google Drive → 拾句，选 01、02、03。':'未检测到 Google Drive。要自动同步，请先安装并登录，再回到拾句。'
- $('drive').textContent=drive?'打开 Drive':'安装 Google Drive'
- $('bind').hidden=!drive&&!f.length
+ let cloud=Phone.cloud()
+ $('driveHint').textContent=cloud?'已连接 Google Drive · 拾句同步':f.length?'当前使用旧版文件授权。登录后改用新的「拾句同步」文件夹，旧文件保留。':'选择与 Dot 相同的 Google 账号。拾句会在 Google Drive 创建私有的「拾句同步」文件夹，只访问应用创建或获授权的文件。'
+ $('bind').textContent=cloud?'重新授权':'登录 Google'
+ $('bind').className=cloud?'ink':'primary'
  $('badge').hidden=$('refresh').hidden=!f.length
- $('fallback').hidden=all
+ $('fallback').hidden=cloud
  $('remind').hidden=$('alerts').hidden=!f.includes('posts')
 }
 function setup(){badge();$('setup').showModal()}
@@ -279,7 +279,14 @@ function sync(){
 $('notice').onclick=()=>{go('feed');scrollTo(0,0)}
 function receive(op,s){
  try{
-  if(op==='resume')return badge()
+  if(op==='login'){
+   $('bind').disabled=s.endsWith('…')
+   if(s)$('driveHint').textContent=s
+   else badge()
+   return
+  }
+  if(op==='resume'&&!$('bind').disabled)return badge()
+  if(op==='resume')return
   if(op==='goPosts')return go('posts')
   if(op==='paste')return showPaste(s)
   if(op==='tip')return tip(s)
@@ -291,12 +298,12 @@ function receive(op,s){
   if(op==='error'){writing=false;clock();return tip(s)}
   if(op==='bound'){
    badge();if(linked().length===3)$('setup').close()
-   tip(+s?'已连接 '+s+' 个文件':'文件不可用，请选择拾句同步文件')
+   tip('已连接 Google Drive')
    return
   }
   if(op==='done'){
    $('pull').textContent=''
-   if(s)tip(s+' 读取失败，保留本地内容')
+   if(s)tip(s==='授权'?'请在同步设置中重新授权 Google Drive':s+' 读取失败，保留本地内容')
    else if(manual&&!added)tip('已刷新')
    manual=false
    return

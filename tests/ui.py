@@ -7,7 +7,7 @@ with sync_playwright() as api:
  errors=[]
  p.on('pageerror',lambda e: errors.append(str(e)))
  p.route("https://shiju.invalid/",lambda r:r.fulfill(content_type="text/html",body=pagefile))
- p.add_init_script("""window.Phone={links:'',hasDrive(){return !!window.hasDriveApp},drive(){window.launched=true},update(){window.updated=true},linked(){return Phone.links},open(url){window.lastURL=url;receive('opened',url)},sync(){receive('done','')},decide(s){window.sent=JSON.parse(s);receive('saved',s)}}""")
+ p.add_init_script("""window.Phone={links:'',cloud(){return !!Phone.links},bind(){receive('login','正在连接 Google Drive…')},update(){window.updated=true},linked(){return Phone.links},open(url){window.lastURL=url;receive('opened',url)},sync(){receive('done','')},decide(s){window.sent=JSON.parse(s);receive('saved',s)}}""")
  p.goto('https://shiju.invalid/'); p.set_default_timeout(1800)
  def shot(name):
   p.screenshot(path='/tmp/'+name+'.png')
@@ -22,10 +22,14 @@ with sync_playwright() as api:
  shot('empty')
  click('#settings')
  assert 'Google Drive' in p.locator('#setup').inner_text()
- assert p.locator('#bind').is_hidden()
- click('#drive');assert ev('window.launched')
- ev("window.hasDriveApp=true;receive('resume','')")
- assert p.locator('#bind').is_visible()
+ assert p.locator('#bind').inner_text()=='登录 Google'
+ click('#bind');assert p.locator('#bind').is_disabled()
+ ev("receive('login','已取消授权')")
+ assert p.locator('#bind').is_enabled()
+ click('#bind');ev("Phone.links='feed posts decision';receive('login','');receive('bound','3')")
+ assert not p.locator('#setup').is_visible()
+ click('#settings');assert p.locator('#bind').inner_text()=='重新授权'
+ ev("Phone.links=''")
  assert p.locator('#upgrade').inner_text()=='检查更新'
  click('#upgrade');assert ev('window.updated')==True
  click('#setup button');click('.empty .ink')
@@ -59,5 +63,5 @@ with sync_playwright() as api:
  assert ev('document.documentElement.scrollWidth')<=320
  shot('dark')
  assert not errors,errors
- print('PASS: Drive detection, update button, comment file, import, duplicate filtering, edit, swap, URL, undo, skip, restore, scroll, persistence, selection, cancel, cutoff, narrow screen')
+ print('PASS: Google login UI, update button, comment file, import, duplicate filtering, edit, swap, URL, undo, skip, restore, scroll, persistence, selection, cancel, cutoff, narrow screen')
  b.close()

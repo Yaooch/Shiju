@@ -12,14 +12,14 @@ import android.widget.*;
 import java.io.*;
 import java.util.concurrent.*;
 import org.json.*;
+import com.google.android.gms.auth.api.identity.*;
 
 public class Main extends Activity {
-    static final String DRIVE="com.google.android.apps.docs";
     static final String[] files={"feed","posts","decision"};
     final ExecutorService io=Executors.newSingleThreadExecutor();
     WebView page;
     SharedPreferences prefs;
-    boolean ready, busy;
+    boolean ready, busy, signingIn;
     volatile boolean checking;
 
     @Override public void onCreate(Bundle b) {
@@ -93,52 +93,58 @@ public class Main extends Activity {
             return bytes.toString("UTF-8");
         }
     }
-    static JSONObject load(Context c,String uri,String type)throws Exception{
-        if(uri==null)throw new IOException();
-        JSONObject obj=new JSONObject(read(c.getContentResolver().openInputStream(Uri.parse(uri))));
-        if(!type.equals(obj.getString("type")))throw new IOException();
-        return obj;
-    }
     void refresh(){
-        if(busy)return;
+        if(busy||signingIn)return;
         busy=true;
         io.execute(()->{
             String failed="";
-            for(String f:files){
-                String uri=prefs.getString(f,null);
-                if(uri==null)continue;
-                try{call(f,load(this,uri,f).toString());}
-                catch(Exception e){failed+=" "+(f.equals("feed")?"评论":f.equals("posts")?"主帖":"选择");}
-            }
+            try{
+                Drive drive=new Drive(this,null);
+                for(String f:files)if(prefs.contains(f)){
+                    try{call(f,drive.load(f).toString());}
+                    catch(SecurityException e){throw e;}
+                    catch(Exception e){failed+=" "+(f.equals("feed")?"评论":f.equals("posts")?"主帖":"选择");}
+                }
+            }catch(Exception e){failed="授权";}
             String result=failed;
             runOnUiThread(()->{busy=false;call("done",result);});
+        });
+    }
+    void login(AuthorizationResult granted){
+        signingIn=true;
+        call("login","正在连接 Google Drive…");
+        io.execute(()->{
+            try{
+                AuthorizationResult r=granted==null?Drive.auth(this,true):granted;
+                if(r.hasResolution()){
+                    runOnUiThread(()->{
+                        try{startIntentSenderForResult(r.getPendingIntent().getIntentSender(),42,null,0,0,0);}
+                        catch(Exception e){loginDone("无法打开 Google 授权，请检查 Google Play 服务");}
+                    });
+                    return;
+                }
+                call("login","正在准备同步文件…");
+                new Drive(this,r).connect(r);
+                loginDone("");
+            }catch(Exception e){
+                loginDone(e instanceof IOException?"云盘连接失败，请检查网络和同步文件后重试":"连接失败，请检查 Google 授权和 Play 服务");
+            }
+        });
+    }
+    void loginDone(String error){
+        runOnUiThread(()->{
+            signingIn=false;
+            call("login",error);
+            if(error.isEmpty()){call("bound","3");refresh();}
         });
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
         if(code==Updates.INSTALL_SETTINGS){Updates.install(this,false);return;}
-        if(code!=8||result!=RESULT_OK||data==null)return;
-        ClipData clip=data.getClipData();
-        io.execute(()->{
-            int n=0; boolean local=false;
-            for(int i=0;i<(clip==null?1:Math.min(3,clip.getItemCount()));i++)try{
-                Uri uri=clip==null?data.getData():clip.getItemAt(i).getUri();
-                if(!"content".equals(uri.getScheme()))continue;
-                android.content.pm.ProviderInfo provider=getPackageManager().resolveContentProvider(uri.getAuthority(),0);
-                if(provider==null||!DRIVE.equals(provider.packageName)){local=true;continue;}
-                String f=new JSONObject(read(getContentResolver().openInputStream(uri))).getString("type");
-                if(!java.util.Arrays.asList(files).contains(f))continue;
-                int mode=f.equals("decision")?3:1;
-                getContentResolver().takePersistableUriPermission(uri,mode);
-                String prev=prefs.getString(f,null);
-                prefs.edit().putString(f,uri.toString()).apply();n++;
-                if(prev!=null&&!prev.equals(uri.toString()))try{
-                    getContentResolver().releasePersistableUriPermission(Uri.parse(prev),mode);
-                }catch(Exception ignored){}
-            }catch(Exception ignored){}
-            int count=n;boolean warn=local;
-            runOnUiThread(()->{call("bound",""+count);if(warn)Updates.note(this,"未连接本地副本。请从侧栏选择 Google Drive 原文件"); refresh();});
-        });
+        if(code!=42)return;
+        if(result!=RESULT_OK||data==null){loginDone("已取消授权");return;}
+        try{login(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data));}
+        catch(Exception e){loginDone("Google 授权失败，请重试");}
     }
     class Bridge {
         @JavascriptInterface public void update(){runOnUiThread(()->Updates.check(Main.this,true));}
@@ -148,21 +154,8 @@ public class Main extends Activity {
             for(String f:files)if(prefs.contains(f))keys+=f+" ";
             return keys;
         }
-        @JavascriptInterface public boolean hasDrive(){return getPackageManager().getLaunchIntentForPackage(DRIVE)!=null;}
-        @JavascriptInterface public void drive(){
-            runOnUiThread(()->{
-                Intent app=getPackageManager().getLaunchIntentForPackage(DRIVE);
-                try{startActivity(app!=null?app:new Intent(Intent.ACTION_VIEW,Uri.parse("https://play.google.com/store/apps/details?id="+DRIVE)));}
-                catch(ActivityNotFoundException e){Updates.note(Main.this,"请在应用商店搜索 Google Drive");}
-            });
-        }
-        @JavascriptInterface public void bind(){
-            runOnUiThread(()->{try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true)
-                .addFlags(3|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),8);}
-                catch(ActivityNotFoundException e){Updates.note(Main.this,"系统文件选择器不可用，请分享拾句链接导入");}
-            });
-        }
+        @JavascriptInterface public boolean cloud(){return prefs.contains("google");}
+        @JavascriptInterface public void bind(){runOnUiThread(()->{if(!signingIn)login(null);});}
         @JavascriptInterface public void notifyPosts(){
             runOnUiThread(()->{
                 if(Build.VERSION.SDK_INT>=33)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},2);
@@ -175,21 +168,19 @@ public class Main extends Activity {
             io.execute(()->{
                 try{
                     JSONObject d=new JSONObject(json);
-                    String uri=prefs.getString("decision",null);
-                    load(Main.this,uri,"decision");
-                    JSONObject r=load(Main.this,prefs.getString("posts",null),"posts").getJSONArray("rounds").getJSONObject(0);
+                    Drive drive=new Drive(Main.this,null);
+                    drive.load("decision");
+                    JSONObject r=drive.load("posts").getJSONArray("rounds").getJSONObject(0);
                     long now=System.currentTimeMillis();
                     if(!d.getString("round").equals(r.getString("id"))||!"open".equals(r.getString("state"))||now>=r.getLong("until")){
                         call("error","本轮已变化或已截止，请刷新");return;
                     }
                     d.put("type","decision").put("at",now);
-                    try(OutputStream out=getContentResolver().openOutputStream(Uri.parse(uri),"wt")){
-                        out.write(d.toString().getBytes("UTF-8"));
-                    }
-                    JSONObject saved=load(Main.this,uri,"decision");
+                    drive.save(d);
+                    JSONObject saved=drive.load("decision");
                     if(saved.getLong("at")!=now || !saved.getString("round").equals(d.getString("round")))throw new IOException();
                     call("saved",saved.toString());
-                }catch(Exception e){call("error","选择未确认，请检查 03 文件的写入权限");}
+                }catch(Exception e){call("error","选择未确认，请刷新并检查云盘授权");}
             });
         }
         @JavascriptInterface public void open(String url){

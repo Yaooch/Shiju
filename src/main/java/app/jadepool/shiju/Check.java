@@ -10,7 +10,7 @@ public class Check extends JobService {
         new Thread(()->{
             SharedPreferences p=getSharedPreferences("sync",0);
             try{
-                JSONObject r=Main.load(this,p.getString("posts",null),"posts").getJSONArray("rounds").optJSONObject(0);
+                JSONObject r=new Drive(this,null).load("posts").getJSONArray("rounds").optJSONObject(0);
                 if(r!=null && "open".equals(r.getString("state")) && r.getLong("until")>System.currentTimeMillis()
                         && !r.getString("id").equals(p.getString("notified",""))){
                     NotificationManager m=getSystemService(NotificationManager.class);
