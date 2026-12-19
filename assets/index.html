@@ -55,6 +55,7 @@ dialog textarea{height:115px;overflow:auto}
 #pull{text-align:center;color:var(--blue);font-size:13px}
 section{font-size:14px}section button{margin-top:8px}section p{white-space:pre-wrap;margin:10px 0 0}
 @media(min-width:600px){nav{padding:0 80px}}
+.compose{margin:0 0 12px}#mine{height:25vh;margin:14px 0}#compose small{display:block;margin:8px 0}
 </style></head>
 <body>
 <header><div class="title"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -75,9 +76,13 @@ section{font-size:14px}section button{margin-top:8px}section p{white-space:pre-w
 <p id="remind">后台提醒可能延迟，5 分钟选稿请留意 Dot 消息。</p>
 <p id="fallback">也可以从 Dot 分享拾句链接，单次导入评论。</p>
 <button class="soft" onclick="showPaste('')">导入评论链接或名单</button>
-<div class="row" style="margin-top:15px;border-top:1px solid var(--line);padding-top:10px"><small class="grow">拾句 1.2.3</small><button class="soft" id="upgrade" onclick="Phone.update()">检查更新</button></div></dialog>
+<div class="row" style="margin-top:15px;border-top:1px solid var(--line);padding-top:10px"><small class="grow">拾句 1.3.0</small><button class="soft" id="upgrade" onclick="Phone.update()">检查更新</button></div></dialog>
 <dialog id="input"><h2>导入评论</h2><p>支持拾句链接、01 评论文件内容、评论数组或每行一条 X 原帖链接。会自动去重并保留之前的进度。</p><textarea id="raw" placeholder="粘贴到这里"></textarea><p id="err"></p>
 <div class="row"><button class="grow" onclick="$('input').close()">取消</button><button class="primary grow" id="import">导入</button></div></dialog>
+<dialog id="compose"><div class="row"><h2 class="grow">写主帖</h2><button onclick="this.closest('dialog').close()">关闭</button></div>
+<textarea id="mine" placeholder="想说点什么？" maxlength="5000"></textarea>
+<div class="row"><small class="grow" id="author"></small><button id="publish" class="primary">立即发布</button></div>
+<small>独立发布，不影响 Dot 的选稿和倒计时。</small></dialog>
 <dialog id="confirm"><h2 id="prompt"></h2><p id="detail"></p><div class="row"><button class="grow" onclick="$('confirm').close()">返回</button><button class="primary grow" id="yes">确认</button></div></dialog>
 <button id="toast" hidden></button>
 <script>
@@ -157,7 +162,13 @@ function empty(){
  '<h2>'+title+'</h2>'+(hist?'':needs?'<p class="dim">登录后自动同步，无需选择文件</p><button class="primary" onclick="setup()">连接 Google Drive</button>'+(tab==='feed'?'<button class="ink" onclick="showPaste()">导入拾句链接</button>':''):'<p class="dim">打开拾句或下拉刷新，查看新内容</p><button class="soft" onclick="sync()">刷新</button>')+'</div>'
 }
 function mark(r,s){
- let old=anchor(),y=scrollY;r.status=s;save();render();restore(old)
+ let y=scrollY,node=$('r'+r.id);r.status=s;save()
+ if(node&&tab==='feed'&&list.querySelectorAll('article').length>1){
+  let before=node.getBoundingClientRect(),next=node.nextElementSibling
+  node.remove()
+  $('count').textContent=list.querySelectorAll('article').length+(hist?' 条':' 待处理')
+  if(before.top<64&&next)scrollBy(0,next.getBoundingClientRect().top-64)
+ }else render()
  tip(s==='已打开'?'已打开 · 发送以 X 为准':s||'已恢复',s?()=>{r.status='';save();render();scrollTo(0,y)}:null)
 }
 function rowFor(el){return state.feed.find(r=>'r'+r.id===el.closest('article').id)}
@@ -169,7 +180,7 @@ list.oninput=e=>{
 }
 list.onclick=e=>{
  let b=e.target.closest('button');if(!b)return
- if(tab==='posts'){choose(Number(b.dataset.i));return}
+ if(tab==='posts')return postAction(b)
  if(!b.closest('article'))return
  let r=rowFor(b),t=b.closest('article').querySelector('textarea')
  switch(b.dataset.op){
@@ -182,42 +193,86 @@ list.onclick=e=>{
  }
 }
 
-const labels={open:'待选择',sent:'已发布',scheduled:'已排期',skipped:'已跳过',failed:'发布失败',review:'待审核',expired:'已截止',accepted:'已接收'}
+const labels={open:'待选择',sent:'已发布',scheduled:'已排期',failed:'发布失败',review:'待审核',expired:'已截止',accepted:'已接收',skipped:'已跳过'}
 const active=r=>r&&r.state==='open'&&r.until>Date.now()
 const draft=(r,i)=>state.edits[r.id+'-'+i]===undefined?r.items[i]:state.edits[r.id+'-'+i]
+let buffer=JSON.parse(Phone.publishing()),sending=false
+const receipt=id=>buffer.history.find(h=>h.round===id)
 function clock(){
- let r=current();$('postTab').classList.toggle('dot',!!active(r)&&!state.answers[r.id])
+ let r=current();$('postTab').classList.toggle('dot',!!active(r)&&!state.answers[r.id]&&!receipt(r.id))
  if(!$('remaining'))return
  let n=Math.max(0,Math.ceil((r.until-Date.now())/1000))
  $('remaining').textContent=n?'剩余 '+Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):'已截止 · 等待同步结果'
- list.querySelectorAll('[data-choice]').forEach(b=>b.disabled=!n||writing)
+ list.querySelectorAll('[data-choice]').forEach(b=>b.disabled=!n||writing||sending)
  if(!n&&$('confirm').open)$('confirm').close()
+}
+function result(h){
+ let status=({sent:'已发布到 X',sending:'Buffer 发布中',scheduled:'Buffer 已接收',error:'发布失败',needs_approval:'等待审批',draft:'已存为草稿'})[h.status]||'结果待核实'
+ let verify=h.id&&!['sent','error'].includes(h.status)
+ let link=/^https:\/\/(?:x|twitter)\.com\/[\w]+\/status\/\d+/.test(h.link||'')
+ return '<section><div class="row"><em>'+esc(status)+'</em><small>@'+esc(h.name)+'</small></div><p>'+esc(h.text)+'</p>'+
+ (verify?'<button class="soft" data-ticket="'+esc(h.ticket)+'">查状态</button>':'')+
+ (link?'<button class="ink" data-url="'+esc(h.link.split('?')[0].replace('twitter.com','x.com'))+'">查看原帖</button>':'')+
+ (h.status==='unknown'?'<p class="dim">请先查看 Buffer，勿重复发送。</p>':'')+
+ (h.round&&h.status==='error'?'<p class="dim">本轮已停止自动发布，请在 Buffer 核对后自行重发。</p>':'')+'</section>'
 }
 function postView(){
  let r=current()
- if(hist)return state.rounds.map(x=>'<section><div class="row"><em>'+esc(labels[x.state]||'待核对')+'</em><small>'+new Date(x.until).toLocaleString()+'</small></div><p>'+esc(x.text||x.items.join('\n\n'))+'</p></section>').join('')||empty()
- if(!r)return empty()
+ if(hist)return buffer.history.slice().reverse().map(result).join('')+state.rounds.filter(x=>!receipt(x.id)).map(x=>'<section><div class="row"><em>'+esc(labels[x.state]||'待核对')+'</em><small>'+new Date(x.until).toLocaleString()+'</small></div><p>'+esc(x.text||x.items.join('\n\n'))+'</p></section>').join('')||empty()
+ let top='<div class="row compose"><button class="ink" data-connect>'+esc(buffer.name?'@'+buffer.name:'连接 Buffer')+'</button><span class="grow"></span><button class="soft" data-write>'+icon('post',17)+' 自己写</button></div>'
+ let last=buffer.history[buffer.history.length-1]
+ if(last&&!last.round&&(!active(r)||last.status!=='sent'))top+=result(last)
+ if(!r)return top+(last?'':empty())
+ if(receipt(r.id))return top+result(receipt(r.id))
  let a=state.answers[r.id]
- if(r.state!=='open')return '<section><em>'+esc(labels[r.state]||'待核对')+'</em><p>'+esc(r.text||'本轮已结束')+'</p></section>'
- return '<section><div class="row"><b class="grow">本轮候选</b><span id="remaining" class="time ink"></span></div><p class="dim">'+
- (a?(a.index?'已选第 '+a.index+' 条':'已选全部跳过')+' · 已写入文件，等 Dot 确认':r.auto?'到时由 Dot 按任务规则处理第 '+r.auto+' 条':'本轮等待选择')+'</p></section>'+
- r.items.map((s,i)=>'<article><div class="row"><b class="grow">0'+(i+1)+'</b>'+(i+1===r.recommend?'<em>推荐</em>':'')+'</div><p></p><textarea rows="2" maxlength="5000" data-i="'+i+'">'+esc(draft(r,i))+'</textarea><div class="actions"><span class="grow"></span><button class="primary" data-choice data-i="'+(i+1)+'">选择这条</button></div></article>').join('')+
+ if(r.state!=='open')return top+'<section><em>'+esc(labels[r.state]||'待核对')+'</em><p>'+esc(r.text||'本轮已结束')+'</p></section>'
+ if(a&&(a.direct||buffer.name))return top+'<section><em>'+esc(a.direct?'本轮已由手机接管':a.index?'已交给 Dot':'本轮已跳过')+'</em><p>'+esc(a.direct?'请查看 Buffer 发布记录':a.text||'')+'</p></section>'
+ return top+'<section><div class="row"><b class="grow">本轮候选</b><span id="remaining" class="time ink"></span></div><p class="dim">'+
+ (a?(a.index?'已交给 Dot 第 '+esc(a.index)+' 条。':'本轮已跳过。'):r.auto?'未选择时，Dot 按任务规则处理第 '+esc(r.auto)+' 条。':'本轮等待选择。')+(buffer.name?'直接发布后本轮不再自动发。':'连接 Buffer 后可直接发布。')+'</p></section>'+
+ r.items.map((s,i)=>'<article><div class="row"><b class="grow">0'+(i+1)+'</b>'+(i+1===r.recommend?'<em>推荐</em>':'')+'</div><p></p><textarea rows="2" maxlength="5000" data-i="'+i+'">'+esc(draft(r,i))+'</textarea><div class="actions"><span class="grow"></span><button class="primary" data-choice data-i="'+(i+1)+'">'+(buffer.name?'立即发布':'交给 Dot')+'</button></div></article>').join('')+
  '<button class="soft" data-choice data-i="0">全部跳过</button>'
 }
-function choose(i){
- let r=current()
- if(!Number.isInteger(i)||!active(r)||writing)return
- if(!linked().includes('decision'))return setup()
+function publish(text,r,i){
+ if(sending||writing)return
+ if(!text)return tip('正文不能为空')
+ if(!buffer.name)return Phone.connectBuffer()
+ sending=true;clock()
+ if($('compose').open)$('compose').close()
+ tip(r?'正在核对本轮并提交…':'正在提交…')
+ Phone.publish(JSON.stringify({name:buffer.name,round:r?r.id:'',index:i,original:r?r.items[i-1]:'',text}))
+}
+function postAction(b){
+ if(writing||sending)return
+ if(b.hasAttribute('data-connect'))return Phone.connectBuffer()
+ if(b.dataset.ticket){tip('正在查询…');return Phone.lookup(b.dataset.ticket)}
+ if(b.dataset.url)return Phone.open(b.dataset.url)
+ if(b.hasAttribute('data-write')){
+  $('mine').value=state.mine||''
+  $('author').textContent=buffer.name?'@'+buffer.name:'未连接 Buffer'
+  $('publish').textContent=buffer.name?'立即发布':'连接 Buffer'
+  $('compose').showModal();$('mine').focus();return
+ }
+ let i=Number(b.dataset.i),r=current()
+ if(!Number.isInteger(i)||!active(r)||(state.answers[r.id]&&(buffer.name||state.answers[r.id].direct))||receipt(r.id))return
+ if(!linked().includes('decision')||(i&&buffer.name&&!Phone.cloud()))return setup()
  let text=i?draft(r,i-1).trim():''
+ if(i&&buffer.name)return publish(text,r,i)
  if(i&&!text)return tip('正文不能为空')
  $('prompt').textContent=i?'提交第 '+i+' 条给 Dot？':'跳过本轮全部候选？'
- $('detail').textContent='选择会同步到云盘。请以 Dot 确认为准，临近截止时请直接告知 Dot。'
+ $('detail').textContent=i?'由 Dot 读取选稿后处理，未直接发布。':'这轮不会再自动发布。'
  $('confirm').showModal()
  $('yes').onclick=()=>{
   $('confirm').close()
-  if(!active(r)||r.id!==current().id)return tip('本轮已截止或更新')
+  if(!active(r)||r.id!==current().id||(state.answers[r.id]&&(buffer.name||state.answers[r.id].direct))||receipt(r.id))return tip('本轮已截止或更新')
   writing=true;clock();Phone.decide(JSON.stringify({round:r.id,index:i,text}))
  }
+}
+$('mine').oninput=()=>{state.mine=$('mine').value;save()}
+$('publish').onclick=()=>{
+ if(!buffer.name){$('compose').close();return Phone.connectBuffer()}
+ let text=$('mine').value.trim()
+ if(!text)return $('mine').focus()
+ publish(text,null,0)
 }
 function render(){
  prune()
@@ -279,6 +334,16 @@ function sync(){
 $('notice').onclick=()=>{go('feed');scrollTo(0,0)}
 function receive(op,s){
  try{
+  if(op==='publishing'){
+   let next=JSON.parse(Phone.publishing()),h=next.history[next.history.length-1]
+   if(sending&&h&&!h.round&&h.ticket!==(buffer.history[buffer.history.length-1]||{}).ticket&&h.text===(state.mine||'').trim()&&['sent','scheduled','sending'].includes(h.status)){
+    state.mine='';save()
+   }
+   sending=false;buffer=next
+   if(tab==='posts'){render();if(h&&h.round&&current()&&current().id===h.round&&!hist)scrollTo(0,0)}
+   if(s)tip(s)
+   return
+  }
   if(op==='checking'){
    let button=$('upgrade')
    button.disabled=!!s
@@ -330,7 +395,7 @@ function receive(op,s){
    for(let k in state.answers)if(!state.rounds.some(r=>k===r.id))delete state.answers[k]
    save();clock();if(tab!=='posts')return
   }else if(op==='saved'||op==='decision'){
-   if(op==='saved'){writing=false;tip('已写入选择，等待 Dot 确认')}
+   if(op==='saved'){writing=false;tip(obj.index?'已交给 Dot':'本轮已跳过')}
    if(!obj.round||!current()||obj.round!==current().id)return
    if((state.answers[obj.round]||{}).at>=obj.at)return
    state.answers[obj.round]=obj;save();clock();if(tab!=='posts')return

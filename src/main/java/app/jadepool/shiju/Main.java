@@ -146,7 +146,12 @@ public class Main extends Activity {
         try{login(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data));}
         catch(Exception e){loginDone("Google 授权失败，请重试");}
     }
+    final Publisher publisher=new Publisher(this);
     class Bridge {
+        @JavascriptInterface public void connectBuffer(){runOnUiThread(publisher::setup);}
+        @JavascriptInterface public String publishing(){return publisher.info();}
+        @JavascriptInterface public void publish(String json){runOnUiThread(()->publisher.start(json));}
+        @JavascriptInterface public void lookup(String ticket){runOnUiThread(()->publisher.lookup(ticket));}
         @JavascriptInterface public void update(){runOnUiThread(()->Updates.check(Main.this,true));}
         @JavascriptInterface public void sync(){runOnUiThread(Main.this::refresh);}
         @JavascriptInterface public String linked(){
@@ -169,7 +174,10 @@ public class Main extends Activity {
                 try{
                     JSONObject d=new JSONObject(json);
                     Drive drive=new Drive(Main.this,null);
-                    drive.load("decision");
+                    JSONObject last=drive.load("decision");
+                    if(d.getString("round").equals(last.optString("round"))&&last.has("direct")){
+                        call("error","本轮已有选择，请刷新");return;
+                    }
                     JSONObject r=drive.load("posts").getJSONArray("rounds").getJSONObject(0);
                     long now=System.currentTimeMillis();
                     if(!d.getString("round").equals(r.getString("id"))||!"open".equals(r.getString("state"))||now>=r.getLong("until")){
@@ -204,9 +212,10 @@ public class Main extends Activity {
                 tab.setPackage(pkg).putExtras(extras);
                 try{
                     if(reply){
-                        // Without a live session, Chrome needs a result channel for partial tabs.
+                        // Only retire our previous reply. Leave original links and login alone.
+                        finishActivity(43);
                         tab.putExtra("androidx.browser.customtabs.extra.INITIAL_ACTIVITY_HEIGHT_PX",
-                            getResources().getDisplayMetrics().heightPixels/2);
+                            Math.round(getResources().getDisplayMetrics().heightPixels*.6f));
                         tab.putExtra("androidx.browser.customtabs.extra.ACTIVITY_HEIGHT_RESIZE_BEHAVIOR",1);
                         startActivityForResult(tab,43);
                     }else startActivity(tab);

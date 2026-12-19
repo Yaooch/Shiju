@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 import org.json.*;
 
 // The access token only lives in the native request. Google Play services handles renewal.
-final class Drive {
+final class Drive implements Posting.Cloud {
     static final String SCOPE="https://www.googleapis.com/auth/drive.file";
     static final String[] NAMES={"01-评论.txt","02-主帖.txt","03-选择.txt"};
     static final String[] INITIAL={"{\"type\":\"feed\",\"rows\":[]}","{\"type\":\"posts\",\"rounds\":[]}","{\"type\":\"decision\",\"round\":\"\"}"};
@@ -84,14 +84,14 @@ final class Drive {
     private JSONObject fetch(String id)throws Exception{
         return request("drive/v3/files/"+Uri.encode(id)+"?alt=media","GET",null,null);
     }
-    JSONObject load(String type)throws Exception{
+    public JSONObject load(String type)throws Exception{
         String id=prefs.getString(type,null);
         if(id==null)throw new IOException();
         JSONObject obj=token!=null?fetch(id):new JSONObject(Main.read(ctx.getContentResolver().openInputStream(Uri.parse(id))));
         if(!type.equals(obj.getString("type")))throw new IOException();
         return obj;
     }
-    void save(JSONObject choice)throws Exception{
+    public void save(JSONObject choice)throws Exception{
         String id=prefs.getString("decision",null);
         if(id==null)throw new IOException();
         if(token==null){

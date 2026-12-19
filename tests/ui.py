@@ -7,7 +7,7 @@ with sync_playwright() as api:
  errors=[]
  p.on('pageerror',lambda e: errors.append(str(e)))
  p.route("https://shiju.invalid/",lambda r:r.fulfill(content_type="text/html",body=pagefile))
- p.add_init_script("""window.Phone={links:'',cloud(){return !!Phone.links},bind(){receive('login','正在连接 Google Drive…')},update(){window.updated=true},linked(){return Phone.links},open(url){window.lastURL=url;receive('opened',url)},sync(){receive('done','')},decide(s){window.sent=JSON.parse(s);receive('saved',s)}}""")
+ p.add_init_script("""window.requests=[];window.urls=[];window.profile={name:'',history:[]};window.Phone={publishing(){return JSON.stringify(profile)},publish(s){requests.push(JSON.parse(s))},lookup(t){window.checked=t},connectBuffer(){window.connect=true},links:'',cloud(){return !!Phone.links},bind(){receive('login','正在连接 Google Drive…')},update(){window.updated=true},linked(){return Phone.links},open(url){urls.push(url);window.lastURL=url;receive('opened',url)},sync(){receive('done','')},decide(s){window.sent=JSON.parse(s);receive('saved',s)}}""")
  p.goto('https://shiju.invalid/'); p.set_default_timeout(1800)
  def shot(name):
   p.screenshot(path='/tmp/'+name+'.png')
@@ -60,12 +60,43 @@ with sync_playwright() as api:
  recv('posts',{'rounds':[r]});click('#postTab');shot('posts')
  p.locator('article textarea').first.fill('改稿');click('[data-choice]');click('#yes')
  assert ev('sent.text')=='改稿' and ev('sent.index')==1
+ r['id']='test-skip';recv('posts',{'rounds':[r]})
  click('[data-i="0"][data-choice]');click('#yes'); assert ev('sent.index')==0
- r['until']=now-1; recv('posts',{'rounds':[r]});assert p.locator('[data-choice]').first.is_disabled()
- p.reload();assert ev('state.feed.length')==10
+ r['id']='test-expired';r['until']=now-1; recv('posts',{'rounds':[r]});assert p.locator('[data-choice]').first.is_disabled()
+ assert ev('state.feed.length')==10
+ # Direct publishing after a local connection. Never contact a live channel.
+ ev("window.profile.name='TestAccount';receive('publishing','');window.sent=null")
+ r['until']=now+300000;r['id']='direct-2'
+ recv('posts',{'rounds':[r]});ev("$('toast').hidden=true")
+ p.locator('article textarea').first.fill('编辑以后再发 & <🙂>');shot('connected')
+ ev("document.querySelector('[data-choice]').click();document.querySelector('[data-choice]').click()")
+ assert ev('requests.length')==1 and ev('requests[0].original')==r['items'][0]
+ assert ev("requests[0].round=='direct-2' && requests[0].text=='编辑以后再发 & <🙂>' && sent===null")
+ ev("profile.history.push({...requests[0],ticket:'a',id:'fake',status:'sending'});receive('publishing','')")
+ assert p.locator('[data-choice]').count()==0
+ click('[data-ticket]');assert ev("window.checked")=='a'
+ ev("profile.history[0].status='sent';receive('publishing','')")
+ assert '已发布到 X' in p.locator('#list').inner_text()
+ click('[data-write]');p.fill('#mine','独立手写');click('#publish')
+ assert ev("requests.length===2&&requests[1].round===''&&requests[1].text==='独立手写'")
+ ev("profile.history.push({...requests[1],ticket:'b',status:'unknown'});receive('publishing','')")
+ assert ev("state.mine==='独立手写'") and '待核实' in p.locator('#list').inner_text()
+ click('#history');assert p.locator('section').count()==2;click('#history')
+ # 100 consecutive replies; the next card keeps its DOM identity.
+ ev("localStorage.clear()");p.reload();ev("Phone.links='feed posts decision'")
+ batch=[[str(2133831834480136412+i),'sample','原帖'+str(i),'评论 '+str(i)] for i in range(100)]
+ recv('feed',{'rows':batch})
+ ev("window.urls=[];window.nextNode=list.querySelectorAll('article')[1]")
+ ev("list.querySelector('[data-op=reply]').click()")
+ assert ev("nextNode===list.querySelector('article')")
+ ev("for(let i=1;i<100;i++)list.querySelector('[data-op=reply]').click()")
+ assert ev('urls.map(s=>new URL(s).searchParams.get("in_reply_to"))')==[x[0] for x in batch]
+ assert ev('urls.map(s=>new URL(s).searchParams.get("text"))')==[x[3] for x in batch]
+ assert ev('state.feed.every(r=>r.status==="已打开")')
+
  p.emulate_media(color_scheme='dark');p.set_viewport_size({'width':320,'height':690})
  assert ev('document.documentElement.scrollWidth')<=320
  shot('dark')
  assert not errors,errors
- print('PASS: Google login UI, update button, comment file, import, duplicate filtering, edit, swap, URL, undo, skip, restore, scroll, persistence, selection, cancel, cutoff, narrow screen')
+ print('PASS: direct publishing, status and draft handling, 100 replies, Google login UI, update button, comment file, import, duplicate filtering, edit, swap, URL, undo, skip, restore, scroll, persistence, selection, cancel, cutoff, narrow screen')
  b.close()
