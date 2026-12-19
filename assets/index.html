@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https://pbs.twimg.com; base-uri 'none'; form-action 'none'">
+<title>拾句</title><link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:#f5f7fc;--paper:#fff;--ink:#132139;--sub:#65748d;--line:#e2e8f2;--light:#f2f5fc;--blue:#2858df;--tint:#e8efff;--brand:#2858df}
+@media(prefers-color-scheme:dark){:root{--bg:#11151c;--paper:#171d27;--ink:#edf3ff;--sub:#9caec7;--line:#283347;--light:#202939;--blue:#91b2ff;--tint:#253861;--brand:#3866e6}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:auto;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif;overscroll-behavior:none;overflow-x:hidden}
+header,nav,.row,.actions,.meta,.title{display:flex;align-items:center;gap:10px}
+header,nav{background:var(--bg);height:64px;padding:0 16px;position:sticky;top:0;z-index:2}
+.title svg{margin-right:9px}.title{gap:0;font-size:22px;font-weight:750;letter-spacing:.04em}
+.grow{flex:1;min-width:0}
+#count,em{font:600 12px/22px system-ui;background:var(--tint);color:var(--blue);border-radius:9px;padding:1px 9px}
+#count:empty{display:none}
+svg{vertical-align:middle;flex:none}
+button,textarea{font:inherit;color:inherit}
+button{border:0;background:none;font-size:14px;font-weight:550;padding:0 10px;min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:14px;cursor:pointer;white-space:nowrap;touch-action:manipulation}
+button:active{opacity:.68}button:disabled{opacity:.45}
+header button{width:38px;padding:0}
+main{padding:1px 13px 104px;min-height:85vh}
+header,main,nav{max-width:600px;margin:auto}
+article,section{border:1px solid var(--line);background:var(--paper);padding:16px;margin:0 0 12px;border-radius:21px;box-shadow:0 3px 9px #1b376005;overflow-wrap:anywhere}
+.meta{gap:9px;line-height:1.4}
+small,.dim,.time{color:var(--sub);font-size:13px;font-weight:400}
+.time{font-variant-numeric:tabular-nums}
+.face{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--tint);color:var(--blue);font-weight:700;position:relative;overflow:hidden}
+.face img{width:100%;height:100%;position:absolute}
+.name{font-weight:650;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.body{margin:13px 0;white-space:pre-wrap;font-size:16px;user-select:text}
+.ink{color:var(--blue)}
+textarea{display:block;width:100%;background:var(--light);border:0;padding:12px;border-radius:13px;line-height:1.55;resize:none;font-size:15px;overflow:hidden}
+textarea:focus{outline:1.5px solid var(--blue)}
+.actions{gap:3px;margin-top:12px}
+.actions button:first-child{padding-left:1px}
+.primary{background:var(--brand);color:#fff;padding:0 18px;border-radius:13px}
+.soft{background:var(--tint);color:var(--blue)}
+nav{position:fixed;left:0;right:0;top:auto;bottom:0;height:66px;background:var(--paper);box-shadow:0 -1px var(--line);padding:0 10%}
+nav button{flex:1;color:var(--sub);flex-direction:column;font-size:12px;gap:3px;position:relative}
+nav button.on{color:var(--blue);font-weight:bold}
+#postTab.dot:after{content:'';position:absolute;top:1px;left:calc(50% + 10px);border-radius:50%;background:#fa684e;width:7px;height:7px}
+#notice,#toast{position:fixed;left:50%;transform:translateX(-50%);z-index:4;box-shadow:0 4px 22px #18295924;border-radius:22px}
+#notice{top:62px}#toast{bottom:82px;max-width:95vw;background:var(--ink);color:var(--paper);font-size:14px;padding:11px 18px;white-space:normal;width:max-content}
+#toast b{margin-left:12px;color:#82acff}
+[hidden]{display:none!important}
+.empty{text-align:center;padding:14vh 0 18px}
+h2{font-size:21px;margin:19px 0 5px}p{margin:0 0 16px}
+.empty button{display:flex;margin:8px auto;min-height:45px}
+dialog{padding:22px 19px;border:0;color:var(--ink);background:var(--paper);width:min(94%,450px);border-radius:24px}
+dialog::backdrop{background:#0b173467}dialog h2{margin:0}dialog p{font-size:14px;color:var(--sub);margin:12px 0}
+dialog textarea{height:115px;overflow:auto}
+#badge{margin:16px 0 6px;line-height:2;font-size:14px}
+#status{text-align:center;padding:5px 0}
+#pull{text-align:center;color:var(--blue);font-size:13px}
+section{font-size:14px}section button{margin-top:8px}section p{white-space:pre-wrap;margin:10px 0 0}
+@media(min-width:600px){nav{padding:0 80px}}
+</style></head>
+<body>
+<header><div class="title"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M22 19.2727C22 20.779 20.779 22 19.2727 22H14.7273C13.221 22 12 20.779 12 19.2727V12H19.2727C20.779 12 22 13.221 22 14.7273V19.2727Z" fill="#68C4FF"/>
+<path d="M20 2C21.1046 2 22 2.89543 22 4V7C22 8.10457 21.1046 9 20 9H17C15.8954 9 15 8.10457 15 7V4C15 2.89543 15.8954 2 17 2H20Z" fill="#0C79D8"/>
+<path d="M7 15C8.10457 15 9 15.8954 9 17V20C9 21.1046 8.10457 22 7 22H4C2.89543 22 2 21.1046 2 20V17C2 15.8954 2.89543 15 4 15H7Z" fill="#0C79D8"/>
+<path d="M12 12H4.72727C3.22104 12 2 10.779 2 9.27273V4.72727C2 3.22104 3.22104 2 4.72727 2H9.27273C10.779 2 12 3.22104 12 4.72727V12Z" fill="#2E9EFF"/>
+</svg><span id="heading">拾句</span></div><span id="count"></span><div class="grow"></div>
+<button id="history" aria-label="历史记录"></button><button id="settings" aria-label="同步与导入"></button></header>
+<button id="notice" class="primary" hidden></button><div id="pull"></div>
+<main id="list"></main>
+<nav><button id="feedTab" class="on"></button><button id="postTab"></button></nav>
+<dialog id="setup"><div class="row"><h2 class="grow">同步与导入</h2><button onclick="this.closest('dialog').close()">关闭</button></div>
+<p>点下方按钮，打开左上角 ☰ → Google Drive → 我的云端硬盘 → 拾句。长按多选 01、02、03，也可以逐个选。<br>没有云盘入口？请先安装并登录 Google Drive。不要选「下载」里的副本。</p>
+<div id="badge"></div>
+<div class="row"><button class="primary" onclick="Phone.bind()">选择云盘文件</button><button class="soft" onclick="sync()">立即刷新</button></div>
+<button class="ink" id="alerts" onclick="Phone.notifyPosts()">开启主帖提醒</button>
+<p>后台提醒可能延迟，5 分钟选稿请留意 Dot 消息。</p>
+<button class="soft" onclick="showPaste('')">导入旧链接或名单</button>
+<div class="row" style="margin-top:15px;border-top:1px solid var(--line);padding-top:10px"><small class="grow">拾句 1.1.0</small><button class="ink" id="auth" onclick="Phone.update(true)" hidden>授权</button><button class="soft" id="upgrade" onclick="Phone.update(false)">连接 GitHub 更新</button></div></dialog>
+<dialog id="input"><h2>导入评论</h2><p>支持拾句链接、评论数组，或每行一条 X 原帖链接。会自动去重并保留之前的进度。</p><textarea id="raw" placeholder="粘贴到这里"></textarea><p id="err"></p>
+<div class="row"><button class="grow" onclick="$('input').close()">取消</button><button class="primary grow" id="import">导入</button></div></dialog>
+<dialog id="confirm"><h2 id="prompt"></h2><p id="detail"></p><div class="row"><button class="grow" onclick="$('confirm').close()">返回</button><button class="primary grow" id="yes">确认</button></div></dialog>
+<button id="toast" hidden></button>
+<script>
+const $=id=>document.getElementById(id), list=$('list'), day=86400000
+const paths={
+ feed:'M3 4h18v13H10l-5 4v-4H3z M7 9h10M7 12h6',
+ post:'M14 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8 M19 2l3 3-11 11-4 1 1-4z',
+ history:'M3 5v5h5 M3.5 10a9 9 0 1 1 1.1 7 M12 7v5l3 2',
+ sync:'M4 12a8 8 0 0 1 14-5l2 2m0-5v5h-5M20 12a8 8 0 0 1-14 5l-2-2m0 5v-5h5',
+ out:'M7 17 18 6 M8 6h10v10',skip:'M6 6l12 12M6 18 18 6',
+ send:'M3 10 21 3l-7 18-3-8z M11 13 21 3',back:'M20 12H4l7-7M4 12l7 7',
+ check:'M5 12l4 4L19 6'
+}
+function icon(k,n=21){return '<svg width="'+n+'" height="'+n+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'}
+$('settings').innerHTML=icon('sync',23)
+$('feedTab').innerHTML=icon('feed',23)+'评论'
+$('postTab').innerHTML=icon('post',23)+'发帖'
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+let state=JSON.parse(localStorage.shiju||'{"feed":[],"rounds":[],"edits":{},"answers":{}}')
+let tab='feed',hist=false,positions={},timer,added=0,writing=false,manual=false
+const key=()=>tab+(hist?'H':''),current=()=>state.rounds[0],linked=()=>Phone.linked().trim().split(' ').filter(Boolean)
+function save(){
+ try{localStorage.shiju=JSON.stringify(state)}catch(e){tip('本机存储已满，最新进度未保存')}
+}
+function tip(msg,undo){
+ let t=$('toast');clearTimeout(timer);t.innerHTML=esc(msg)+(undo?'<b>撤销</b>':'');t.hidden=false
+ t.onclick=()=>{t.hidden=true;if(undo)undo()}
+ timer=setTimeout(()=>t.hidden=true,undo?4700:3000)
+}
+function merge(data){
+ if(!Array.isArray(data)||data.length>800)throw Error()
+ let fresh=[],seen=new Map(state.feed.map(r=>[r.id,r]))
+ for(let a of data){
+  if(!Array.isArray(a)||a.length<4||!a.slice(0,4).every(x=>typeof x==='string'&&x.length<=5000))throw Error()
+  let [id,u,b,t,alt,meta]=a
+  if(!/^\d{10,20}$/.test(id)||!/^\w{1,15}$/.test(u))throw Error()
+  let m=meta&&typeof meta==='object'?meta:{},old=seen.get(id)
+  if(old){if(!old.alt&&typeof alt==='string')old.alt=alt;continue}
+  let at=Number(m.at)||Date.now()
+  if(at<Date.now()-day||at>Date.now()+300000)continue
+  let row={id,u,b,t,alt:typeof alt==='string'?alt:'',m,at,received:Date.now(),status:''}
+  fresh.push(row);seen.set(id,row)
+ }
+ state.feed=fresh.concat(state.feed);save();return fresh.length
+}
+function age(r){
+ let min=Math.max(0,Math.floor((Date.now()-r.at)/60000))
+ return (r.m.at?'':'导入 ')+(min<1?'刚刚':min<60?min+' 分钟前':min<1440?Math.floor(min/60)+' 小时前':Math.floor(min/1440)+' 天前')
+}
+function prune(){
+ state.feed=state.feed.filter(r=>Date.now()-r.received<7*day).slice(0,1200)
+ for(let r of state.feed)if(!r.status&&Date.now()-(r.restored||r.at)>=day)r.status='已归档'
+}
+function anchor(){
+ return Array.from(list.querySelectorAll('article')).map(a=>[a.id,a.getBoundingClientRect().top,a.getBoundingClientRect().bottom]).filter(x=>x[2]>64)
+}
+function restore(old){
+ let a=old.find(x=>$(x[0]));if(a)scrollBy(0,$(a[0]).getBoundingClientRect().top-a[1])
+}
+function fit(t){t.style.height='auto';t.style.height=(t.scrollHeight+1)+'px'}
+function card(r){
+ const m=r.m,status=r.status,verified=m.blue===true,photo=/^https:\/\/pbs\.twimg\.com\/profile_images\/[\w.\/-]+$/.test(m.avatar)
+ let stats=[['likes','赞'],['replies','回复'],['views','浏览']].filter(([k])=>Number.isInteger(m[k])).map(([k,v])=>m[k]+' '+v).join(' · ')
+ return '<article id="r'+r.id+'"><div class="meta"><div class="face">'+r.u[0].toUpperCase()+(photo?'<img alt="" referrerpolicy="no-referrer" onerror="this.remove()" src="'+esc(m.avatar)+'">':'')+'</div>'+
+ '<div class="grow"><div class="name">@'+r.u+(verified?' <span class="ink">✓</span>':'')+'</div><small>'+age(r)+(stats?' · '+stats:'')+'</small></div>'+
+ '<button data-op="view" class="dim">原帖 '+icon('out',16)+'</button></div><div class="body">'+esc(r.b||'点右上角查看原帖')+'</div>'+
+ '<textarea rows="1" maxlength="5000" aria-label="评论草稿" placeholder="写一句评论…" '+(status?'readonly':'')+'>'+esc(r.second?r.alt:r.t)+'</textarea>'+
+ '<div class="actions">'+(status?'<span class="dim grow">'+status+'</span><button data-op="restore" class="soft">恢复</button>':
+ '<button class="dim" data-op="skip">'+icon('skip',16)+'跳过</button><span class="grow"></span>'+
+ (r.alt||r.dual?'<button class="ink" data-op="swap">'+icon('sync',17)+'换一句</button>':'')+
+ '<button class="primary" data-op="reply">'+icon('send',17)+'评论</button>')+'</div></article>'
+}
+function empty(){
+ let needs=!linked().includes(tab==='feed'?'feed':'posts')
+ let title=hist?'暂无记录':needs?'接收 Dot 的'+(tab==='feed'?'评论':'主帖'):(tab==='feed'?'暂时没有待评论的帖子':'还没有新候选')
+ return '<div class="empty"><svg width="144" height="105" viewBox="0 0 144 105"><g fill="var(--tint)"><rect x="21" y="24" width="96" height="62" rx="15" transform="rotate(-12 69 55)"/><circle cx="12" cy="77" r="3"/><circle cx="133" cy="35" r="4"/></g><g transform="rotate(6 75 54)"><path d="M45 22h62q14 0 14 14v29q0 14-14 14H70L53 93V79h-8q-14 0-14-14V36q0-14 14-14" fill="var(--paper)" stroke="var(--blue)" stroke-width="2.6"/><path d="M49 44h53M49 58h34" stroke="var(--blue)" stroke-width="4" stroke-linecap="round"/></g></svg>'+
+ '<h2>'+title+'</h2>'+(hist?'':needs?'<p class="dim">首次连接后，下拉即可同步新内容</p><button class="primary" onclick="setup()">连接 Google Drive</button>'+(tab==='feed'?'<button class="ink" onclick="showPaste()">导入拾句链接</button>':''):'<p class="dim">打开拾句或下拉刷新，查看新内容</p><button class="soft" onclick="sync()">刷新</button>')+'</div>'
+}
+function mark(r,s){
+ let old=anchor(),y=scrollY;r.status=s;save();render();restore(old)
+ tip(s==='已打开'?'已打开 · 发送以 X 为准':s||'已恢复',s?()=>{r.status='';save();render();scrollTo(0,y)}:null)
+}
+function rowFor(el){return state.feed.find(r=>'r'+r.id===el.closest('article').id)}
+list.oninput=e=>{
+ let t=e.target;fit(t)
+ if(tab==='feed'){let r=rowFor(t);r[r.second?'alt':'t']=t.value}
+ else state.edits[current().id+'-'+t.dataset.i]=t.value
+ save()
+}
+list.onclick=e=>{
+ let b=e.target.closest('button');if(!b)return
+ if(tab==='posts'){choose(Number(b.dataset.i));return}
+ if(!b.closest('article'))return
+ let r=rowFor(b),t=b.closest('article').querySelector('textarea')
+ switch(b.dataset.op){
+ case 'view':Phone.open('https://x.com/'+r.u+'/status/'+r.id);break
+ case 'skip':mark(r,'已跳过');break
+ case 'restore':r.restored=Date.now();mark(r,'');break
+ case 'swap':r.dual=true;r.second=!r.second;t.value=r.second?r.alt:r.t;save();fit(t);break
+ case 'reply':if(!t.value.trim())return t.focus()
+ Phone.open('https://x.com/intent/tweet?in_reply_to='+r.id+'&text='+encodeURIComponent(t.value));break
+ }
+}
+
+const labels={open:'待选择',sent:'已发布',scheduled:'已排期',skipped:'已跳过',failed:'发布失败',review:'待审核',expired:'已截止',accepted:'已接收'}
+const active=r=>r&&r.state==='open'&&r.until>Date.now()
+const draft=(r,i)=>state.edits[r.id+'-'+i]===undefined?r.items[i]:state.edits[r.id+'-'+i]
+function clock(){
+ let r=current();$('postTab').classList.toggle('dot',!!active(r)&&!state.answers[r.id])
+ if(!$('remaining'))return
+ let n=Math.max(0,Math.ceil((r.until-Date.now())/1000))
+ $('remaining').textContent=n?'剩余 '+Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):'已截止 · 等待同步结果'
+ list.querySelectorAll('[data-choice]').forEach(b=>b.disabled=!n||writing)
+ if(!n&&$('confirm').open)$('confirm').close()
+}
+function postView(){
+ let r=current()
+ if(hist)return state.rounds.map(x=>'<section><div class="row"><em>'+esc(labels[x.state]||'待核对')+'</em><small>'+new Date(x.until).toLocaleString()+'</small></div><p>'+esc(x.text||x.items.join('\n\n'))+'</p></section>').join('')||empty()
+ if(!r)return empty()
+ let a=state.answers[r.id]
+ if(r.state!=='open')return '<section><em>'+esc(labels[r.state]||'待核对')+'</em><p>'+esc(r.text||'本轮已结束')+'</p></section>'
+ return '<section><div class="row"><b class="grow">本轮候选</b><span id="remaining" class="time ink"></span></div><p class="dim">'+
+ (a?(a.index?'已选第 '+a.index+' 条':'已选全部跳过')+' · 已写入文件，等 Dot 确认':r.auto?'到时由 Dot 按任务规则处理第 '+r.auto+' 条':'本轮等待选择')+'</p></section>'+
+ r.items.map((s,i)=>'<article><div class="row"><b class="grow">0'+(i+1)+'</b>'+(i+1===r.recommend?'<em>推荐</em>':'')+'</div><p></p><textarea rows="2" maxlength="5000" data-i="'+i+'">'+esc(draft(r,i))+'</textarea><div class="actions"><span class="grow"></span><button class="primary" data-choice data-i="'+(i+1)+'">选择这条</button></div></article>').join('')+
+ '<button class="soft" data-choice data-i="0">全部跳过</button>'
+}
+function choose(i){
+ let r=current()
+ if(!Number.isInteger(i)||!active(r)||writing)return
+ if(!linked().includes('decision'))return setup()
+ let text=i?draft(r,i-1).trim():''
+ if(i&&!text)return tip('正文不能为空')
+ $('prompt').textContent=i?'提交第 '+i+' 条给 Dot？':'跳过本轮全部候选？'
+ $('detail').textContent='选择会写入 03 文件。请以 Dot 确认为准，临近截止时请直接告知 Dot。'
+ $('confirm').showModal()
+ $('yes').onclick=()=>{
+  $('confirm').close()
+  if(!active(r)||r.id!==current().id)return tip('本轮已截止或更新')
+  writing=true;clock();Phone.decide(JSON.stringify({round:r.id,index:i,text}))
+ }
+}
+function render(){
+ prune()
+ let feed=tab==='feed',rows=state.feed.filter(r=>!!r.status===hist)
+ $('heading').textContent=hist?(feed?'评论记录':'发布记录'):'拾句'
+ $('count').textContent=feed&&rows.length?rows.length+(hist?' 条':' 待处理'):''
+ $('history').innerHTML=icon(hist?'back':'history',23)
+ $('feedTab').className=feed?'on':'';$('postTab').className=feed?'':'on'
+ list.innerHTML=feed?(rows.map(card).join('')||empty()):postView()
+ let fields=[...list.querySelectorAll('textarea')]
+ fields.map(t=>t.scrollHeight).forEach((h,i)=>fields[i].style.height=h+1+'px')
+ clock()
+}
+function go(to,h=false){
+ positions[key()]=scrollY;tab=to;hist=h;render();scrollTo(0,positions[key()]||0)
+ $('notice').hidden=true;added=0
+}
+function back(){
+ let d=document.querySelector('dialog[open]')
+ if(d)d.close();else if(hist)go(tab);else if(tab==='posts')go('feed');else return false
+ return true
+}
+$('feedTab').onclick=()=>go('feed');$('postTab').onclick=()=>go('posts')
+$('history').onclick=()=>go(tab,!hist)
+function badge(){
+ let connected=Phone.connected&&Phone.connected()
+ $('auth').hidden=!connected
+ $('upgrade').textContent=connected?'检查更新':'连接 GitHub 更新'
+ let f=linked()
+ $('badge').textContent=['feed','posts','decision'].map((x,i)=>(f.includes(x)?'✓ ':'○ ')+['评论','主帖','选择'][i]).join('　')
+ $('alerts').hidden=!f.includes('posts')
+}
+function setup(){badge();$('setup').showModal()}
+$('settings').onclick=setup
+function showPaste(s){$('setup').close();$('raw').value=s||'';$('err').textContent='';$('input').showModal()}
+$('import').onclick=()=>{
+ try{
+  let s=$('raw').value.trim()
+  if(s.includes('#q=')&&!s.startsWith('['))s=decodeURIComponent(s.split('#q=')[1].split(/\s/)[0])
+  let rows=s.startsWith('[')?JSON.parse(s):s.split(/\n+/).map(line=>{
+   let m=line.trim().match(/^https:\/\/(?:www\.)?(?:x|twitter)\.com\/(\w+)\/status\/(\d+)(?:[/?#].*)?$/)
+   return [m[2],m[1],'','']
+  })
+  let n=merge(rows);$('input').close();go('feed');scrollTo(0,0);tip(n?'新增 '+n+' 条':'没有新内容')
+ }catch(e){$('err').textContent='请检查是否粘贴了完整链接或列表'}
+}
+function sync(){
+ if(!linked().length)return setup()
+ manual=true;$('setup').close();$('pull').textContent='正在刷新…';Phone.sync()
+}
+$('notice').onclick=()=>{go('feed');scrollTo(0,0)}
+function receive(op,s){
+ try{
+  if(op==='updateStatus')return badge()
+  if(op==='goPosts')return go('posts')
+  if(op==='paste')return showPaste(s)
+  if(op==='tip')return tip(s)
+  if(op==='opened'){
+   let m=s.match(/in_reply_to=(\d+)/),r=m&&state.feed.find(x=>x.id===m[1])
+   if(r)mark(r,'已打开')
+   return
+  }
+  if(op==='error'){writing=false;clock();return tip(s)}
+  if(op==='bound'){
+   badge();if(linked().length===3)$('setup').close()
+   tip(+s?'已连接 '+s+' 个文件':'文件不可用，请选择拾句同步文件')
+   return
+  }
+  if(op==='done'){
+   $('pull').textContent=''
+   if(s)tip(s+' 读取失败，保留本地内容')
+   else if(manual&&!added)tip('已刷新')
+   manual=false
+   return
+  }
+  let obj=JSON.parse(s),old=anchor()
+  if(op==='feed'){
+   let n=merge(obj.rows);if(n)added+=n
+   if(tab!=='feed'||hist){if(n)tip('新增 '+n+' 条评论');return}
+   if(n&&scrollY>50){
+    $('notice').textContent='↑  '+added+' 条新推荐';$('notice').hidden=false
+   }else if(n){added=0;manual=false;tip('新增 '+n+' 条')}
+   if(!n&&list.querySelector('article')&&!state.feed.some(r=>!r.status&&Date.now()-(r.restored||r.at)>=day))return
+  }else if(op==='posts'){
+   if(!Array.isArray(obj.rounds)||!obj.rounds.every(r=>/^[\w-]{1,80}$/.test(r.id)&&Number.isFinite(r.until)&&Array.isArray(r.items)&&r.items.length<=3&&r.items.every(x=>typeof x==='string')))throw Error()
+   if(list.querySelector('article')&&JSON.stringify(state.rounds)===JSON.stringify(obj.rounds))return
+   state.rounds=obj.rounds.slice(0,50)
+   for(let k in state.edits)if(!state.rounds.some(r=>k.startsWith(r.id+'-')))delete state.edits[k]
+   for(let k in state.answers)if(!state.rounds.some(r=>k===r.id))delete state.answers[k]
+   save();clock();if(tab!=='posts')return
+  }else if(op==='saved'||op==='decision'){
+   if(op==='saved'){writing=false;tip('已写入选择，等待 Dot 确认')}
+   if(!obj.round||!current()||obj.round!==current().id)return
+   if((state.answers[obj.round]||{}).at>=obj.at)return
+   state.answers[obj.round]=obj;save();clock();if(tab!=='posts')return
+  }else return
+  render();restore(old)
+ }catch(e){tip('数据格式有误，请检查同步文件')}
+}
+let start,drag
+document.addEventListener('touchstart',e=>{
+ if(e.target.closest('dialog,textarea,button')||e.touches.length!==1)return
+ let t=e.touches[0];start=[t.clientX,t.clientY,scrollY];drag=tab==='feed'&&!hist&&e.target.closest('article')
+},{passive:true})
+document.addEventListener('touchmove',e=>{
+ if(!start)return
+ let t=e.touches[0],dx=t.clientX-start[0],dy=t.clientY-start[1]
+ if(drag&&dx<0&&-dx>Math.abs(dy)*2){drag.style.transform='translateX('+Math.max(-100,dx)+'px)';drag.style.opacity=.72}
+ if(start[2]===0&&dy>14&&dy>Math.abs(dx)*2)$('pull').textContent=dy>74?'松开刷新':'下拉刷新'
+},{passive:true})
+function finish(e){
+ if(!start)return
+ let t=e.changedTouches[0],dx=t.clientX-start[0],dy=t.clientY-start[1]
+ if(drag){drag.style.transform='';drag.style.opacity=''}
+ $('pull').textContent=''
+ if(e.type==='touchend'){
+  if(drag&&dx< -72&&-dx>Math.abs(dy)*2)mark(rowFor(drag),'已跳过')
+  else if(start[2]===0&&dy>74&&dy>Math.abs(dx)*2)sync()
+ }
+ start=drag=null
+}
+document.addEventListener('touchend',finish);document.addEventListener('touchcancel',finish)
+render();setInterval(clock,1000)
+</script></body></html>

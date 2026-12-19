@@ -1,0 +1,1 @@
+{"type": "posts", "rounds": [{"id": "demo-001", "state": "open", "until": 1797662585336, "items": ["测试草稿一", "测试草稿二", "测试草稿三"], "recommend": 1, "auto": 0}]}

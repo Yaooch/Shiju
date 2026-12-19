@@ -1,0 +1,59 @@
+import json,time,pathlib,os
+from playwright.sync_api import sync_playwright
+pagefile=pathlib.Path('assets/index.html').read_text()
+with sync_playwright() as api:
+ b=api.chromium.launch(executable_path=os.getenv('CHROME'),args=['--no-sandbox','--disable-dev-shm-usage'])
+ p=b.new_page(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,locale='zh-CN')
+ errors=[]
+ p.on('pageerror',lambda e: errors.append(str(e)))
+ p.route("https://shiju.invalid/",lambda r:r.fulfill(content_type="text/html",body=pagefile))
+ p.add_init_script("""window.Phone={links:'',connected(){return !!window.connected},update(c){window.updated=c},linked(){return Phone.links},open(url){window.lastURL=url;receive('opened',url)},sync(){receive('done','')},decide(s){window.sent=JSON.parse(s);receive('saved',s)}}""")
+ p.goto('https://shiju.invalid/'); p.set_default_timeout(1800)
+ def shot(name):
+  p.screenshot(path='/tmp/'+name+'.png')
+ def ev(s):return p.evaluate(s)
+ def recv(op,data):p.evaluate('([o,s])=>receive(o,s)',[op,json.dumps(data,ensure_ascii=False)])
+ def click(s):p.locator(s).first.click()
+ now=int(time.time()*1000)
+ rows=[[str(2133831834480136412+i),'sample_0'+str(i),body,t,alt,{'at':now-1000000*(i+1),'views':4210+i,'likes':58+i,'blue':i==0}] for i,(body,t,alt) in enumerate([
+ ('用了一个月的 AI 编程，现在已经看不懂自己项目的代码了。','问题不大，反正下次改代码的也不是你','昨天写的代码，今天就能体验接手老项目的感觉了'),
+ ('不许低头。你系鞋带的第一下，到底是哪根压哪根？','这事儿我得问问我的手','你这一问给我整不会了'),
+ ('在地图上捏一朵云，让它在任意地方下雨。','想去老家试试','这得先给沙漠安排上')]*3)]
+ shot('empty')
+ click('#settings')
+ assert 'Google Drive' in p.locator('#setup').inner_text()
+ click('#upgrade');assert ev('window.updated')==False
+ ev("window.connected=true;receive('updateStatus','')")
+ assert p.locator('#upgrade').inner_text()=='检查更新'
+ click('#auth');assert ev('window.updated')==True
+ click('#setup button');click('.empty .ink')
+ raw='https://jade-replies-7w2k.oddparrot32.chatgpt.site/#q='+p.evaluate('a=>encodeURIComponent(JSON.stringify(a))',[rows[0][:4]])
+ p.fill('#raw',raw);click('#import'); assert ev('state.feed.length')==1
+ assert p.locator('[data-op=swap]').count()==0
+ ev('localStorage.clear()');p.reload();ev("Phone.links='feed posts decision'")
+ recv('feed',{'rows':rows});ev('$("toast").hidden=true');shot('feed')
+ assert ev("state.feed.length")==9
+ click('[data-op=swap]');p.locator('article textarea').first.fill("中文 & 100% <🙂>")
+ click('[data-op=swap]');click('[data-op=swap]');click('[data-op=reply]')
+ assert ev('new URL(lastURL).searchParams.get("text")')=='中文 & 100% <🙂>'
+ assert ev('new URL(lastURL).searchParams.get("in_reply_to")')==rows[0][0]
+ assert ev('state.feed[0].status')=='已打开'
+ click('#toast');click('[data-op=skip]');recv('feed',{'rows':rows});assert p.locator('article').count()==8
+ click('#history');click('[data-op=restore]');click('#history')
+ assert p.locator('article').count()==9
+ ev('scrollTo(0,730)'); top=ev('anchor()[0]');recv('feed',{'rows':[['222223333333333333','test','<foo>','内容']]})
+ assert abs(top[1]-ev('anchor()[0][1]'))<2
+ click('#notice');assert ev('scrollY')==0
+ r={'id':'test-01','until':now+300000,'state':'open','recommend':1,'auto':1,'items':['我怀疑我根本不会系鞋带，会的是我的手。','瑞士马车模拟器，工作内容如下。\n拉客，送信，查明我爸为什么迟到了 47 次。','整个下载窗口里，我只想留着那个进度条。']}
+ recv('posts',{'rounds':[r]});click('#postTab');shot('posts')
+ p.locator('article textarea').first.fill('改稿');click('[data-choice]');click('#yes')
+ assert ev('sent.text')=='改稿' and ev('sent.index')==1
+ click('[data-i="0"][data-choice]');click('#yes'); assert ev('sent.index')==0
+ r['until']=now-1; recv('posts',{'rounds':[r]});assert p.locator('[data-choice]').first.is_disabled()
+ p.reload();assert ev('state.feed.length')==10
+ p.emulate_media(color_scheme='dark');p.set_viewport_size({'width':320,'height':690})
+ assert ev('document.documentElement.scrollWidth')<=320
+ shot('dark')
+ assert not errors,errors
+ print('PASS: import, duplicate filtering, edit, swap, URL, undo, skip, restore, scroll, persistence, selection, cancel, cutoff, narrow screen')
+ b.close()
