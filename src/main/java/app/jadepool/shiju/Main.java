@@ -187,21 +187,33 @@ public class Main extends Activity {
             if(!url.matches("https://x\\.com/(intent/tweet\\?.+|[A-Za-z0-9_]{1,15}/status/[0-9]{10,20})"))return;
             runOnUiThread(()->{
                 Intent tab=new Intent(Intent.ACTION_VIEW,Uri.parse(url));
+                boolean reply=url.startsWith("https://x.com/intent/tweet?");
                 String pkg=null;
                 Intent service=new Intent("android.support.customtabs.action.CustomTabsService");
                 ResolveInfo def=getPackageManager().resolveActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://example.org")),0);
                 for(ResolveInfo i:getPackageManager().queryIntentServices(service,0)){
                     String p=i.serviceInfo.packageName;
-                    if(pkg==null||p.equals("com.android.chrome"))pkg=p;
-                    if(def!=null&&def.activityInfo!=null&&def.activityInfo.packageName.equals(p)){pkg=p;break;}
+                    boolean preferred=def!=null&&def.activityInfo!=null&&def.activityInfo.packageName.equals(p);
+                    if(pkg==null||preferred||p.equals("com.android.chrome"))pkg=p;
+                    if(reply?p.equals("com.android.chrome"):preferred)break;
                 }
                 if(pkg==null && def!=null && def.activityInfo!=null && !"android".equals(def.activityInfo.packageName))
                     pkg=def.activityInfo.packageName;
                 if(pkg==null){call("error","请先设置默认浏览器，如 Chrome");return;}
                 Bundle extras=new Bundle();extras.putBinder("android.support.customtabs.extra.SESSION",null);
-                tab.setPackage(pkg).putExtras(extras).putExtra("androidx.browser.customtabs.extra.INITIAL_ACTIVITY_HEIGHT_PX",
-                    (int)(getResources().getDisplayMetrics().heightPixels*.70));
-                try{startActivity(tab); call("opened",url);}catch(Exception e){call("error","浏览器未能打开，请检查默认浏览器");}
+                tab.setPackage(pkg).putExtras(extras);
+                try{
+                    if(reply){
+                        // Without a live session, Chrome needs a result channel for partial tabs.
+                        tab.putExtra("androidx.browser.customtabs.extra.INITIAL_ACTIVITY_HEIGHT_PX",
+                            getResources().getDisplayMetrics().heightPixels/2);
+                        tab.putExtra("androidx.browser.customtabs.extra.ACTIVITY_HEIGHT_RESIZE_BEHAVIOR",1);
+                        startActivityForResult(tab,43);
+                    }else startActivity(tab);
+                    call("opened",url);
+                }catch(ActivityNotFoundException|SecurityException e){
+                    call("error","浏览器未能打开，请检查默认浏览器");
+                }
             });
         }
     }
