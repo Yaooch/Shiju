@@ -1,6 +1,8 @@
 name: Publish signed Android release
 on:
   push:
+    branches: [main]
+    paths: ['.github/workflows/release.yml']
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
 permissions:
@@ -22,14 +24,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git merge-base --is-ancestor HEAD origin/main
-          export BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
-          bash verify-release.sh "$GITHUB_REF_NAME"
+          tag="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+            # Retry a tagged release after a workflow-only repair.
+            tag=v$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml)
+            git rev-parse -q --verify "refs/tags/$tag" || exit 0
+            git diff --exit-code "$tag" HEAD -- . ':(exclude).github/workflows/release.yml'
+          fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor "refs/tags/$tag" origin/main
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          export BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          if [[ ! -x "$BUILD_TOOLS/apksigner" ]]; then
+            sdkmanager 'build-tools;35.0.0'
+          fi
+          "$BUILD_TOOLS/apksigner" verify --print-certs dist/Shiju-Next.apk
+          bash verify-release.sh "$tag"
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
       - name: Publish both download paths
+        if: env.RELEASE_TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          gh release create "$GITHUB_REF_NAME" dist/Shiju-Next.apk dist/Shiju.apk \
-            --verify-tag --latest --title "拾句 ${GITHUB_REF_NAME#v}" --notes-file RELEASE.md
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then exit 0; fi
+          gh release create "$RELEASE_TAG" dist/Shiju-Next.apk dist/Shiju.apk \
+            --verify-tag --latest --title "拾句 ${RELEASE_TAG#v}" --notes-file RELEASE.md
