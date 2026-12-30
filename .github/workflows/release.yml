@@ -1,0 +1,35 @@
+name: Publish signed Android release
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+permissions:
+  contents: write
+concurrency:
+  group: shiju-android-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'Yaooch/Shiju'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check signed APKs and source version
+        shell: bash
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor HEAD origin/main
+          export BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          bash verify-release.sh "$GITHUB_REF_NAME"
+      - name: Publish both download paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" dist/Shiju-Next.apk dist/Shiju.apk \
+            --verify-tag --latest --title "拾句 ${GITHUB_REF_NAME#v}" --notes-file RELEASE.md
