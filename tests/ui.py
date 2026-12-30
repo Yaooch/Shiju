@@ -209,6 +209,26 @@ with sync_playwright() as api:
  assert ev("state.feed[0].t==='旧版手改'")
  p.reload()
  assert p.locator('article textarea').first.input_value()=='手动改的'
+ # Short comments should fit compactly without shrinking the text or actions.
+ ev('localStorage.clear()');p.reload()
+ sample=[[str(2000000000000000000+i),'demo_user','聊香港维港跨年','散场咋回去啊','怎么回去',{'at':now,'lane':'friends'}] for i in range(4)]
+ sample[-1][3]='换行后也要看得清楚。'*10
+ for width,theme in [(360,'dark'),(390,'light'),(320,'dark')]:
+  p.set_viewport_size({'width':width,'height':748})
+  p.emulate_media(color_scheme=theme)
+  ev('localStorage.clear()');p.reload();ev("Phone.links='feed posts decision'")
+  recv('feed',{'rows':sample});click('#friends')
+  cards=p.locator('article.comment')
+  assert cards.count()==4
+  h=cards.first.bounding_box()['height']
+  print('Card height',width,theme,h)
+  assert h<=185
+  assert cards.first.evaluate("""a=>[...a.querySelectorAll('button')].every(b=>b.offsetHeight>=40)
+   && getComputedStyle(a.querySelector('.body')).fontSize==='16px'
+   && getComputedStyle(a.querySelector('textarea')).fontSize==='15px'""")
+  assert cards.last.locator('textarea').evaluate('t=>t.scrollHeight<=t.clientHeight && t.clientHeight>80')
+  assert ev('document.documentElement.scrollWidth')<=width
+  if width==360:shot('shiju-compact')
  assert not errors,errors
- print('PASS: simplified settings, touch navigation, comment lanes, direct publishing, status and draft handling, 100 replies, Google login UI, update button, comment file, import, duplicate filtering, edit, swap, URL, undo, skip, restore, scroll, persistence, selection, cancel, cutoff, narrow screen')
+ print('PASS: compact comments, simplified settings, touch navigation, comment lanes, direct publishing, status and draft handling, 100 replies, Google login UI, update button, comment file, import, duplicate filtering, edit, swap, URL, undo, skip, restore, scroll, persistence, selection, cancel, cutoff, narrow screen')
  b.close()

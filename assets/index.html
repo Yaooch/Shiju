@@ -28,7 +28,11 @@ small,.dim,.time{color:var(--sub);font-size:13px;font-weight:400}
 .face{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--tint);color:var(--blue);font-weight:700;position:relative;overflow:hidden}
 .face img{width:100%;height:100%;position:absolute}
 .name{font-weight:650;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.body{margin:13px 0;white-space:pre-wrap;font-size:16px;user-select:text}
+.comment{padding:8px 14px;margin-bottom:8px;border-radius:17px}
+.comment .meta small{display:block}
+.comment textarea{padding:8px 11px;border-radius:11px}
+.comment .actions{margin-top:6px}
+.body{margin:5px 0 6px;white-space:pre-wrap;font-size:16px;user-select:text}
 .ink{color:var(--blue)}
 textarea{display:block;width:100%;background:var(--light);border:0;padding:12px;border-radius:13px;line-height:1.55;resize:none;font-size:15px;overflow:hidden}
 textarea:focus{outline:1.5px solid var(--blue)}
@@ -102,7 +106,7 @@ body:has(#lanes:not([hidden])) #notice{top:123px}
 <button id="alerts" onclick="Phone.notifyPosts()">开启主帖提醒</button>
 <p id="remind">后台提醒可能延迟，打开拾句即可刷新。</p>
 </details>
-<footer><small class="grow">拾句 1.4.4</small><button id="upgrade" onclick="Phone.update()">检查更新</button></footer></dialog>
+<footer><small class="grow">拾句 1.4.5</small><button id="upgrade" onclick="Phone.update()">检查更新</button></footer></dialog>
 <dialog id="input"><h2>导入评论</h2><p>支持拾句链接、评论名单或每行一条 X 原帖链接。会自动去重并保留之前的进度。</p><textarea id="raw" placeholder="粘贴到这里"></textarea><p id="err"></p>
 <div class="row"><button class="grow" onclick="$('input').close()">取消</button><button class="primary grow" id="import">导入</button></div></dialog>
 <dialog id="compose"><div class="row"><h2 class="grow">写主帖</h2><button onclick="this.closest('dialog').close()">关闭</button></div>
@@ -225,7 +229,7 @@ function fit(t){t.style.height='auto';t.style.height=(t.scrollHeight+1)+'px'}
 function card(r){
  const m=r.m,status=r.status,verified=m.blue===true,photo=/^https:\/\/pbs\.twimg\.com\/profile_images\/[\w.\/-]+$/.test(m.avatar)
  let stats=[['likes','赞'],['replies','回复'],['views','浏览']].filter(([k])=>Number.isInteger(m[k])).map(([k,v])=>m[k]+' '+v).join(' · ')
- return '<article id="r'+r.id+'"><div class="meta"><div class="face">'+r.u[0].toUpperCase()+(photo?'<img alt="" referrerpolicy="no-referrer" onerror="this.remove()" src="'+esc(m.avatar)+'">':'')+'</div>'+
+ return '<article class="comment" id="r'+r.id+'"><div class="meta"><div class="face">'+r.u[0].toUpperCase()+(photo?'<img alt="" referrerpolicy="no-referrer" onerror="this.remove()" src="'+esc(m.avatar)+'">':'')+'</div>'+
  '<div class="grow"><div class="name">@'+r.u+(verified?' <span class="ink">✓</span>':'')+'</div><small>'+age(r)+(stats?' · '+stats:'')+'</small></div>'+
  '<button data-op="view" class="dim">原帖 '+icon('out',16)+'</button></div><div class="body">'+esc(r.b||'点右上角查看原帖')+'</div>'+
  '<textarea rows="1" maxlength="5000" aria-label="评论草稿" placeholder="写一句评论…" '+(status?'readonly':'')+'>'+esc(r.second?r.alt:r.t)+'</textarea>'+
