@@ -28,11 +28,11 @@ small,.dim,.time{color:var(--sub);font-size:13px;font-weight:400}
 .face{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--tint);color:var(--blue);font-weight:700;position:relative;overflow:hidden}
 .face img{width:100%;height:100%;position:absolute}
 .name{font-weight:650;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.comment{padding:8px 14px;margin-bottom:8px;border-radius:17px}
+.comment{padding:6px 13px 7px;margin:0 2px 7px;border-radius:16px}
 .comment .meta small{display:block}
-.comment textarea{padding:8px 11px;border-radius:11px}
-.comment .actions{margin-top:6px}
-.body{margin:5px 0 6px;white-space:pre-wrap;font-size:16px;user-select:text}
+.comment textarea{padding:7px 10px;border-radius:10px}
+.comment .actions{margin-top:5px}
+.body{margin:3px 0 5px;line-height:1.45;white-space:pre-wrap;font-size:16px;user-select:text}
 .ink{color:var(--blue)}
 textarea{display:block;width:100%;background:var(--light);border:0;padding:12px;border-radius:13px;line-height:1.55;resize:none;font-size:15px;overflow:hidden}
 textarea:focus{outline:1.5px solid var(--blue)}
@@ -54,29 +54,28 @@ h2{font-size:21px;margin:19px 0 5px}p{margin:0 0 16px}
 dialog{padding:22px 19px;border:0;color:var(--ink);background:var(--paper);width:min(94%,450px);border-radius:24px}
 dialog::backdrop{background:#0b173467}dialog h2{margin:0}dialog p{font-size:14px;color:var(--sub);margin:12px 0}
 dialog textarea{height:115px;overflow:auto}
-#lanes,#list{touch-action:pan-y pinch-zoom}
+#lanes,#deck,.comment textarea{touch-action:pan-y pinch-zoom}
+#deck{max-width:600px;margin:auto;overflow:hidden;overflow:clip}
+#strip{position:relative;overflow-anchor:none}
+.neighbor{position:absolute;width:100%;pointer-events:none}
+#strip.moving{will-change:transform}
 #setup .primary{width:100%;min-height:46px}
 #setup summary{cursor:pointer;color:var(--sub);font-size:14px;line-height:46px}
 #setup details{margin-top:12px;border-top:1px solid var(--line)}
 #setup details button{display:flex;padding:0;color:var(--blue)}
 #setup footer{display:flex;align-items:center;gap:8px;padding-top:12px;border-top:1px solid var(--line);color:var(--sub)}
 #setup footer button{padding-right:0;color:var(--blue)}
-@media(prefers-reduced-motion:no-preference){
- #list.enterLeft{animation:enterLeft .18s ease-out}
- #list.enterRight{animation:enterRight .18s ease-out}
- @keyframes enterLeft{from{transform:translateX(-28px);opacity:.6}}
- @keyframes enterRight{from{transform:translateX(28px);opacity:.6}}
-}
 #status{text-align:center;padding:5px 0}
 #pull{text-align:center;color:var(--blue);font-size:13px}
 section{font-size:14px}section button{margin-top:8px}section p{white-space:pre-wrap;margin:10px 0 0}
 @media(min-width:600px){nav{padding:0 80px}}
 .compose{margin:0 0 12px}#mine{height:25vh;margin:14px 0}#compose small{display:block;margin:8px 0}
 #lanes{position:sticky;top:64px;z-index:2;max-width:600px;margin:auto;padding:0 13px 11px;background:var(--bg)}
-#lanes>div{display:flex;background:var(--line);border-radius:15px;padding:4px;gap:4px}
-#lanes button{flex:1;min-width:0;color:var(--sub);border-radius:12px;gap:8px;font-weight:650}
-#lanes button[aria-pressed=true]{background:var(--paper);color:var(--blue);box-shadow:0 1px 4px #10234514}
-#lanes span{background:var(--bg);font-size:12px;min-width:23px;padding:0 6px;border-radius:10px;line-height:20px;font-variant-numeric:tabular-nums}
+#lanes>div{position:relative;display:flex;background:var(--line);border-radius:15px;padding:4px;gap:4px}
+#thumb{position:absolute;inset:4px auto 4px 4px;width:calc(50% - 6px);border-radius:12px;background:var(--paper);box-shadow:0 1px 4px #10234514;pointer-events:none}
+#lanes button{position:relative;flex:1;min-width:0;color:var(--sub);border-radius:12px;gap:8px;font-weight:650}
+#lanes button[aria-pressed=true]{color:var(--blue)}
+#lanes button span{background:var(--bg);font-size:12px;min-width:23px;padding:0 6px;border-radius:10px;line-height:20px;font-variant-numeric:tabular-nums}
 #lanes [aria-pressed=true] span{background:var(--tint)}
 body:has(#lanes:not([hidden])) #notice{top:123px}
 @media(max-width:360px){.actions button{padding-left:6px;padding-right:6px}.actions button.primary{padding:0 12px}header{gap:5px;padding:0 10px}.title{font-size:19px}}
@@ -91,10 +90,10 @@ body:has(#lanes:not([hidden])) #notice{top:123px}
 <button id="history" aria-label="历史记录"></button><button id="settings" aria-label="同步设置"></button></header>
 <button id="notice" class="primary" hidden></button><div id="pull"></div>
 <div id="lanes" role="group" aria-label="评论分栏" hidden><div>
-<button id="friends" aria-controls="list">蓝V交友<span id="friendsN"></span></button>
+<div id="thumb" aria-hidden="true"></div><button id="friends" aria-controls="list">蓝V交友<span id="friendsN"></span></button>
 <button id="creators" aria-controls="list">大V<span id="creatorsN"></span></button>
 </div></div>
-<div style="overflow-x:clip"><main id="list"></main></div>
+<div id="deck"><div id="strip"><main id="list"></main></div></div>
 <nav><button id="feedTab" class="on"></button><button id="postTab"></button></nav>
 <dialog id="setup"><div class="row"><h2 class="grow">同步设置</h2><button onclick="this.closest('dialog').close()">关闭</button></div>
 <p id="driveHint" role="status" aria-live="polite"></p>
@@ -106,7 +105,7 @@ body:has(#lanes:not([hidden])) #notice{top:123px}
 <button id="alerts" onclick="Phone.notifyPosts()">开启主帖提醒</button>
 <p id="remind">后台提醒可能延迟，打开拾句即可刷新。</p>
 </details>
-<footer><small class="grow">拾句 1.4.5</small><button id="upgrade" onclick="Phone.update()">检查更新</button></footer></dialog>
+<footer><small class="grow">拾句 1.4.6</small><button id="upgrade" onclick="Phone.update()">检查更新</button></footer></dialog>
 <dialog id="input"><h2>导入评论</h2><p>支持拾句链接、评论名单或每行一条 X 原帖链接。会自动去重并保留之前的进度。</p><textarea id="raw" placeholder="粘贴到这里"></textarea><p id="err"></p>
 <div class="row"><button class="grow" onclick="$('input').close()">取消</button><button class="primary grow" id="import">导入</button></div></dialog>
 <dialog id="compose"><div class="row"><h2 class="grow">写主帖</h2><button onclick="this.closest('dialog').close()">关闭</button></div>
@@ -116,7 +115,8 @@ body:has(#lanes:not([hidden])) #notice{top:123px}
 <dialog id="confirm"><h2 id="prompt"></h2><p id="detail"></p><div class="row"><button class="grow" onclick="$('confirm').close()">返回</button><button class="primary grow" id="yes">确认</button></div></dialog>
 <button id="toast" hidden></button>
 <script>
-const $=id=>document.getElementById(id), list=$('list'), day=86400000
+const $=id=>document.getElementById(id), day=86400000
+let list=$('list')
 const paths={
  feed:'M3 4h18v13H10l-5 4v-4H3z M7 9h10M7 12h6',
  post:'M14 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8 M19 2l3 3-11 11-4 1 1-4z',
@@ -139,6 +139,9 @@ function laneOf(r){
  if(v==='friends'||v==='creators')return v
  return /蓝\s*[vＶ]\s*(?:交友|交朋友|互关)|互关|互粉|浇朋友|真诚交友|蓝[vＶ]新人|follow for follow/i.test(r.b)?'friends':'creators'
 }
+const strip=$('strip'),thumb=$('thumb'),reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
+const translate=x=>'translate3d('+x+'px,0,0)'
+const tabPosition=p=>'translateX(calc('+100*p+'% + '+4*p+'px))'
 function updateLanes(){
  $('lanes').hidden=tab!=='feed'
  if(tab!=='feed')return
@@ -148,17 +151,115 @@ function updateLanes(){
   lane=counts.friends?'friends':'creators'
   state.lane=lane;save()
  }
+ thumb.style.transform=tabPosition(lane==='friends'?0:1)
  for(let id of ['friends','creators']){
   $(id+'N').textContent=counts[id]
   $(id).setAttribute('aria-pressed',String(id===lane))
  }
 }
+// Only the active pane scrolls the document. During a drag the other pane
+// sits alongside it, aligned with that lane's own saved reading position.
+let slide=null,neighbor=null,warmPending=false
+function prepareNeighbor(){
+ const side=document.createElement('main')
+ const target=lane==='friends'?'creators':'friends'
+ side.className='neighbor'
+ side.inert=true
+ side.setAttribute('aria-hidden','true')
+ side.style.top='0'
+ side.style.left=lane==='friends'?'100%':'-100%'
+ side.innerHTML=feedHTML(laneRows(target),target)
+ strip.append(side)
+ fitFields(side)
+ neighbor=side
+}
+function resetNeighbor(){
+ endSlide()
+ if(neighbor)neighbor.remove()
+ neighbor=null
+ if(warmPending||tab!=='feed'||!state.feed.length||!window.requestIdleCallback)return
+ warmPending=true
+ requestIdleCallback(()=>{
+  warmPending=false
+  if(tab==='feed'&&!neighbor&&!reduceMotion.matches&&state.feed.length)prepareNeighbor()
+ })
+}
+function endSlide(){
+ if(!slide)return
+ for(const animation of slide.animations)animation.cancel()
+ strip.classList.remove('moving')
+ strip.style.transform=''
+ thumb.style.transform=tabPosition(lane==='friends'?0:1)
+ slide=null
+}
+function beginSlide(){
+ endSlide()
+ if(state.feed.some(r=>!r.status&&Date.now()-(r.restored||r.at)>=day))render()
+ const dir=lane==='friends'?1:-1, target=dir===1?'creators':'friends'
+ if(!neighbor)prepareNeighbor()
+ const side=neighbor,width=strip.clientWidth
+ const wanted=positions['feed'+target+(hist?'H':'')]||0
+ const maxY=Math.max(0,topEdge()+side.offsetHeight-innerHeight)
+ const y=Math.min(maxY,wanted)
+ side.style.top=scrollY-y+'px'
+ strip.classList.add('moving')
+ slide={width,side,dir,target,y,offset:0,animations:[]}
+}
+function dragSlide(dx){
+ const s=slide
+ const distance=-dx*s.dir
+ const travel=distance<0?-Math.min(28,-distance*.2):Math.min(distance,s.width)
+ s.offset=-travel*s.dir
+ strip.style.transform=translate(s.offset)
+ thumb.style.transform=tabPosition((s.dir===1?0:1)+s.dir*Math.max(0,travel)/s.width)
+}
+function settleSlide(commit){
+ const s=slide
+ if(!s)return
+ const {side,width,dir,target,y}=s
+ const from=thumb.style.transform
+ let offset=s.offset
+ if(commit){
+  // Promote the already measured page. Never redraw both lists at release.
+  const oldY=scrollY
+  positions[key()]=oldY
+  neighbor=list
+  neighbor.removeAttribute('id')
+  neighbor.className='neighbor'
+  neighbor.inert=true
+  neighbor.setAttribute('aria-hidden','true')
+  neighbor.style.left=dir===1?'-100%':'100%'
+  list=side
+  list.id='list'
+  list.className=''
+  list.inert=false
+  list.removeAttribute('aria-hidden')
+  list.style.cssText=''
+  state.lane=lane=target
+  updateLanes();save()
+  setCount(list.querySelectorAll('article').length)
+  $('notice').hidden=true;added=0
+  scrollTo(0,y)
+  neighbor.style.top=scrollY-oldY+'px'
+  offset+=dir*width
+ }
+ const to=tabPosition(lane==='friends'?0:1)
+ strip.style.transform=''
+ thumb.style.transform=to
+ if(reduceMotion.matches||Math.abs(offset)<1)return endSlide()
+ const opts={duration:Math.round(125+85*Math.abs(offset)/width),easing:'cubic-bezier(.22,.72,.2,1)'}
+ s.animations=[
+  strip.animate([{transform:translate(offset)},{transform:translate(0)}],opts),
+  thumb.animate([{transform:from},{transform:to}],opts)
+ ]
+ s.animations[0].onfinish=()=>{if(slide===s)endSlide()}
+}
 function switchLane(target){
  if(tab!=='feed'||target===lane)return
- go('feed',hist,target)
- list.className=target==='friends'?'enterLeft':'enterRight'
+ if(reduceMotion.matches)return go('feed',hist,target)
+ beginSlide()
+ settleSlide(true)
 }
-list.onanimationend=()=>{list.className=''}
 for(const id of ['friends','creators'])$(id).onclick=()=>switchLane(id)
 const topEdge=()=>tab==='feed'?123:64
 const key=()=>tab+(tab==='feed'?lane:'')+(hist?'H':''),current=()=>state.rounds[0],linked=()=>Phone.linked().trim().split(' ').filter(Boolean)
@@ -209,7 +310,9 @@ function merge(data,cloud=false){
   let row={id,u,b,t,alt:typeof alt==='string'?alt:'',m:info,at,received:Date.now(),status:'',tSynced:cloud,altSynced:cloud}
   fresh.push(row);seen.set(id,row)
  }
- state.feed=fresh.concat(state.feed);save();return fresh.length
+ state.feed=fresh.concat(state.feed);save()
+ if(fresh.length||moved)resetNeighbor()
+ return fresh.length
 }
 function age(r){
  let min=Math.max(0,Math.floor((Date.now()-r.at)/60000))
@@ -238,15 +341,15 @@ function card(r){
  (r.alt||r.dual?'<button class="ink" data-op="swap">'+icon('sync',17)+'换一句</button>':'')+
  '<button class="primary" data-op="reply">'+icon('send',17)+'评论</button>')+'</div></article>'
 }
-function empty(){
+function empty(which=lane){
  let needs=!linked().includes(tab==='feed'?'feed':'posts')
- let title=hist?'暂无记录':needs?'接收 Dot 的'+(tab==='feed'?'评论':'主帖'):(tab==='feed'?(lane==='friends'?'暂无蓝V交友帖':'暂无大V新帖'):'还没有新候选')
+ let title=hist?'暂无记录':needs?'接收 Dot 的'+(tab==='feed'?'评论':'主帖'):(tab==='feed'?(which==='friends'?'暂无蓝V交友帖':'暂无大V新帖'):'还没有新候选')
  return '<div class="empty"><svg width="144" height="105" viewBox="0 0 144 105"><g fill="var(--tint)"><rect x="21" y="24" width="96" height="62" rx="15" transform="rotate(-12 69 55)"/><circle cx="12" cy="77" r="3"/><circle cx="133" cy="35" r="4"/></g><g transform="rotate(6 75 54)"><path d="M45 22h62q14 0 14 14v29q0 14-14 14H70L53 93V79h-8q-14 0-14-14V36q0-14 14-14" fill="var(--paper)" stroke="var(--blue)" stroke-width="2.6"/><path d="M49 44h53M49 58h34" stroke="var(--blue)" stroke-width="4" stroke-linecap="round"/></g></svg>'+
  '<h2>'+title+'</h2>'+(hist?'':needs?'<p class="dim">登录后自动同步评论和主帖</p><button class="primary" onclick="setup();Phone.bind()">登录 Google</button>':'<p class="dim">打开拾句或下拉刷新，查看新内容</p><button class="soft" onclick="sync()">刷新</button>')+'</div>'
 }
 function mark(r,s){
  let y=scrollY,origin=key(),node=$('r'+r.id);r.status=s;save();updateLanes()
- if(node&&tab==='feed'&&list.querySelectorAll('article').length>1){
+ if(node&&list.contains(node)&&tab==='feed'&&list.querySelectorAll('article').length>1){
   let before=node.getBoundingClientRect(),next=node.nextElementSibling
   node.remove()
   $('count').textContent=list.querySelectorAll('article').length+(hist?' 条':' 待处理')
@@ -255,13 +358,15 @@ function mark(r,s){
  tip(s==='已打开'?'已打开 · 发送以 X 为准':s||'已恢复',s?()=>{r.status='';save();render();if(key()===origin)scrollTo(0,y)}:null)
 }
 function rowFor(el){return state.feed.find(r=>'r'+r.id===el.closest('article').id)}
-list.oninput=e=>{
+strip.oninput=e=>{
+ if(!list.contains(e.target))return
  let t=e.target;fit(t)
  if(tab==='feed'){let r=rowFor(t),key=r.second?'alt':'t';r[key]=t.value;r[key+'Edited']=true}
  else state.edits[current().id+'-'+t.dataset.i]=t.value
  save()
 }
-list.onclick=e=>{
+strip.onclick=e=>{
+ if(!list.contains(e.target))return
  let b=e.target.closest('button');if(!b)return
  if(tab==='posts')return postAction(b)
  if(!b.closest('article'))return
@@ -357,17 +462,24 @@ $('publish').onclick=()=>{
  if(!text)return $('mine').focus()
  publish(text,null,0)
 }
+function laneRows(which){return state.feed.filter(r=>!!r.status===hist&&laneOf(r)===which)}
+function feedHTML(rows,which){return rows.map(card).join('')||empty(which)}
+function fitFields(root){
+ const fields=[...root.querySelectorAll('textarea')]
+ fields.map(t=>t.scrollHeight).forEach((h,i)=>fields[i].style.height=h+1+'px')
+}
+function setCount(n){$('count').textContent=n?n+(hist?' 条':' 待处理'):''}
 function render(){
+ resetNeighbor()
  prune()
  updateLanes()
- let feed=tab==='feed',rows=state.feed.filter(r=>!!r.status===hist&&laneOf(r)===lane)
+ let feed=tab==='feed',rows=feed?laneRows(lane):[]
  $('heading').textContent=hist?(feed?'评论记录':'发布记录'):'拾句'
- $('count').textContent=feed&&rows.length?rows.length+(hist?' 条':' 待处理'):''
+ setCount(rows.length)
  $('history').innerHTML=icon(hist?'back':'history',23)
  $('feedTab').className=feed?'on':'';$('postTab').className=feed?'':'on'
- list.innerHTML=feed?(rows.map(card).join('')||empty()):postView()
- let fields=[...list.querySelectorAll('textarea')]
- fields.map(t=>t.scrollHeight).forEach((h,i)=>fields[i].style.height=h+1+'px')
+ list.innerHTML=feed?feedHTML(rows,lane):postView()
+ fitFields(list)
  clock()
 }
 function go(to,h=false,target){
@@ -498,31 +610,75 @@ function receive(op,s){
  }catch(e){tip('数据格式有误，请检查同步文件')}
 }
 let start=null
-document.addEventListener('touchstart',e=>{
+function cancelGesture(){
+ if(start?.axis==='x')endSlide()
+ if(start?.pull)$('pull').textContent=''
  start=null
- if(e.touches.length!==1||document.querySelector('dialog[open]')||
-    e.target.closest('textarea,button:not(#friends):not(#creators)'))return
- const t=e.touches[0]
- start={x:t.clientX,y:t.clientY,top:scrollY,page:key(),
-        swipe:tab==='feed'&&!!e.target.closest('#list,#lanes')}
+}
+document.addEventListener('touchstart',e=>{
+ cancelGesture()
+ if(e.touches.length!==1||document.querySelector('dialog[open]'))return
+ if(slide)endSlide()
+ const t=e.touches[0], field=e.target.closest('textarea')
+ const swipe=tab==='feed'&&!!e.target.closest('#deck,#lanes')
+ if(field&&(!swipe||field===document.activeElement))return
+ if(!swipe&&e.target.closest('button'))return
+ start={x:t.clientX,y:t.clientY,top:scrollY,time:e.timeStamp,page:key(),swipe,
+        canPull:!e.target.closest('button,textarea'),axis:'',pull:false}
 },{passive:true})
 document.addEventListener('touchmove',e=>{
  if(!start)return
+ if(e.touches.length!==1||start.page!==key())return cancelGesture()
  const t=e.touches[0],dx=t.clientX-start.x,dy=t.clientY-start.y
- if(Math.abs(dy)>14&&Math.abs(dy)>Math.abs(dx))start.swipe=false
- if(start.top===0&&dy>14&&dy>Math.abs(dx)*2)$('pull').textContent=dy>74?'松开刷新':'下拉刷新'
+ const x=Math.abs(dx),y=Math.abs(dy)
+ // Lock direction once, ignoring tiny initial jitter and diagonal drift later.
+ if(!start.axis){
+  if(Math.max(x,y)<9)return
+  if(start.swipe&&x>y*1.3)start.axis='x'
+  else if(y>x*1.12||Math.max(x,y)>=22)start.axis='y'
+  else return
+ }
+ if(start.axis==='x'){
+  if(!reduceMotion.matches){
+   if(!slide)beginSlide()
+   dragSlide(dx)
+  }
+ }else if(start.canPull&&start.top===0&&dy>14&&dy>x*2){
+  start.pull=true
+  $('pull').textContent=dy>74?'松开刷新':'下拉刷新'
+ }
 },{passive:true})
 function finish(e){
- const gesture=start
+ const g=start
+ if(!g)return
+ if(e.type!=='touchend'||g.page!==key()||e.touches.length||document.querySelector('dialog[open]'))return cancelGesture()
  start=null
- if(!gesture)return
- $('pull').textContent=''
- if(e.type!=='touchend'||gesture.page!==key()||document.querySelector('dialog[open]'))return
- const t=e.changedTouches[0],dx=t.clientX-gesture.x,dy=t.clientY-gesture.y
- if(gesture.swipe&&Math.abs(dx)>=54&&Math.abs(dx)>Math.abs(dy)*1.6)
-  switchLane(dx<0?'creators':'friends')
- else if(gesture.top===0&&dy>74&&dy>Math.abs(dx)*2)sync()
+ if(g.pull)$('pull').textContent=''
+ const t=e.changedTouches[0],dx=t.clientX-g.x,dy=t.clientY-g.y
+ const x=Math.abs(dx),y=Math.abs(dy)
+ if(g.swipe&&(g.axis==='x'||(!g.axis&&x>y*1.3&&x>=28))){
+  // A drag starting on a button must never also activate the button.
+  if(e.cancelable)e.preventDefault()
+  const fast=x>=28&&x/Math.max(1,e.timeStamp-g.time)>=.35
+  const far=x>=Math.min(44,innerWidth*.115)
+  const target=dx<0?'creators':'friends'
+  const commit=(fast||far)&&target!==lane&&x>y
+  if(slide)settleSlide(commit)
+  else if(commit)switchLane(target)
+ }else if(g.canPull&&g.top===0&&dy>74&&dy>x*2)sync()
 }
-document.addEventListener('touchend',finish);document.addEventListener('touchcancel',finish)
+document.addEventListener('touchend',finish,{passive:false})
+document.addEventListener('touchcancel',cancelGesture)
+window.addEventListener('blur',cancelGesture)
+let paneWidth=innerWidth
+window.addEventListener('resize',()=>{
+ if(innerWidth===paneWidth)return
+ paneWidth=innerWidth
+ cancelGesture();resetNeighbor()
+ if(tab==='feed'){
+  for(const t of list.querySelectorAll('textarea'))t.style.height='auto'
+  fitFields(list)
+ }
+})
 render();setInterval(clock,1000)
 </script></body></html>

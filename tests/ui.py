@@ -21,9 +21,9 @@ with sync_playwright() as api:
  ('在地图上捏一朵云，让它在任意地方下雨。','想去老家试试','这得先给沙漠安排上')]*3)]
  shot('empty')
  assert p.locator('#fallback').count()==0
- assert p.locator('.empty button').all_text_contents()==['登录 Google']
+ assert p.locator('#list .empty button').all_text_contents()==['登录 Google']
  assert '选择 01' not in pagefile and '选择 02' not in pagefile
- click('.empty .primary')
+ click('#list .empty .primary')
  assert p.locator('#bind').is_disabled()
  ev("receive('login','未找到同步内容，请换账号');receive('resume','')")
  assert '请换账号' in p.locator('#driveHint').inner_text()
@@ -55,26 +55,26 @@ with sync_playwright() as api:
  click('#more summary');click('#more button:visible')
  raw='https://jade-replies-7w2k.oddparrot32.chatgpt.site/#q='+p.evaluate('a=>encodeURIComponent(JSON.stringify(a))',[rows[0][:4]])
  p.fill('#raw',raw);click('#import'); assert ev('state.feed.length')==1
- assert p.locator('[data-op=swap]').count()==0
+ assert p.locator('#list [data-op=swap]').count()==0
  recv('paste',{'type':'feed','rows':[rows[0][:4]]});click('#import')
  assert ev('state.feed.length')==1 and not p.locator('#input').is_visible()
  ev('localStorage.clear()');p.reload();ev("Phone.links='feed posts decision'")
  recv('feed',{'rows':rows});ev('$("toast").hidden=true');shot('feed')
  assert ev("state.feed.length")==9
- click('[data-op=swap]');p.locator('article textarea').first.fill("中文 & 100% <🙂>")
- click('[data-op=swap]');click('[data-op=swap]');click('[data-op=reply]')
+ click('#list [data-op=swap]');p.locator('#list article textarea').first.fill("中文 & 100% <🙂>")
+ click('#list [data-op=swap]');click('#list [data-op=swap]');click('#list [data-op=reply]')
  assert ev('new URL(lastURL).searchParams.get("text")')=='中文 & 100% <🙂>'
  assert ev('new URL(lastURL).searchParams.get("in_reply_to")')==rows[0][0]
  assert ev('state.feed[0].status')=='已打开'
- click('#toast');click('[data-op=skip]');recv('feed',{'rows':rows});assert p.locator('article').count()==8
- click('#history');click('[data-op=restore]');click('#history')
- assert p.locator('article').count()==9
+ click('#toast');click('#list [data-op=skip]');recv('feed',{'rows':rows});assert p.locator('#list article').count()==8
+ click('#history');click('#list [data-op=restore]');click('#history')
+ assert p.locator('#list article').count()==9
  ev('scrollTo(0,730)'); top=ev('anchor()[0]');recv('feed',{'rows':[['222223333333333333','test','<foo>','内容']]})
  assert abs(top[1]-ev('anchor()[0][1]'))<2
  click('#notice');assert ev('scrollY')==0
  r={'id':'test-01','until':now+300000,'state':'open','recommend':1,'auto':1,'items':['我怀疑我根本不会系鞋带，会的是我的手。','瑞士马车模拟器，工作内容如下。\n拉客，送信，查明我爸为什么迟到了 47 次。','整个下载窗口里，我只想留着那个进度条。']}
  recv('posts',{'rounds':[r]});click('#postTab');shot('posts')
- p.locator('article textarea').first.fill('改稿');click('[data-choice]');click('#yes')
+ p.locator('#list article textarea').first.fill('改稿');click('[data-choice]');click('#yes')
  assert ev('sent.text')=='改稿' and ev('sent.index')==1
  r['id']='test-skip';recv('posts',{'rounds':[r]})
  click('[data-i="0"][data-choice]');click('#yes'); assert ev('sent.index')==0
@@ -84,7 +84,7 @@ with sync_playwright() as api:
  ev("window.profile.name='TestAccount';receive('publishing','');window.sent=null")
  r['until']=now+300000;r['id']='direct-2'
  recv('posts',{'rounds':[r]});ev("$('toast').hidden=true")
- p.locator('article textarea').first.fill('编辑以后再发 & <🙂>');shot('connected')
+ p.locator('#list article textarea').first.fill('编辑以后再发 & <🙂>');shot('connected')
  ev("document.querySelector('[data-choice]').click();document.querySelector('[data-choice]').click()")
  assert ev('requests.length')==1 and ev('requests[0].original')==r['items'][0]
  assert ev("requests[0].round=='direct-2' && requests[0].text=='编辑以后再发 & <🙂>' && sent===null")
@@ -117,8 +117,8 @@ with sync_playwright() as api:
  legacy=rows[2][:4];legacy[2]='蓝V交友，聊聊看什么书'
  recv('feed',{'rows':[friends,creators,legacy]})
  assert ev("friendsN.textContent==='2' && creatorsN.textContent==='1'")
- assert p.locator('article').count()==2
- click('[data-op=swap]');p.locator('article textarea').first.fill('另一句 & 100% 好🙂')
+ assert p.locator('#list article').count()==2
+ click('#list [data-op=swap]');p.locator('#list article textarea').first.fill('另一句 & 100% 好🙂')
  # Real touch input, including both directions and no skip on the last lane.
  touch=p.context.new_cdp_session(p)
  def swipe(selector,dx,dy=0):
@@ -129,53 +129,98 @@ with sync_playwright() as api:
    touch.send('Input.dispatchTouchEvent',{'type':'touchStart' if not i else 'touchMove',
     'touchPoints':[{'x':x+dx*i/6,'y':y+dy*i/6}]})
   touch.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
-  p.wait_for_timeout(230)
+  p.locator('#strip.moving').wait_for(state='detached')
  ev("document.activeElement.blur();$('toast').hidden=true")
  ev("window.syncCount=0;Phone.sync=()=>{syncCount++;receive('done','')};void 0")
- swipe("article .body",3,112)
+ swipe("#list article .body",3,112)
  assert ev("syncCount===1 && lane==='friends'")
- swipe("article .body",-75,60)
+ swipe("#list article .body",-75,60)
  assert ev("syncCount===1 && lane==='friends'")
  click('#postTab')
  assert p.locator('[data-write]').inner_text().strip()=='手机直发'
  swipe('#list',-128)
  assert ev("tab==='posts' && lane==='friends'")
  click('#feedTab')
- swipe('article .body',-25)
- swipe('article textarea',-120)
+ swipe('#list article .body',-25)
+ p.locator('#list article textarea').first.focus();swipe('#list article textarea',-120)
  assert ev("lane==='friends'")
- swipe('article .body',-120)
+ swipe('#list article .body',-120)
  assert ev("lane==='creators'")
- swipe('article .body',-130)
+ swipe('#list article .body',-130)
  assert ev("lane==='creators' && state.feed.every(x=>!x.status)")
- swipe('article .body',120)
+ swipe('#list article .body',120)
  assert ev("lane==='friends'")
- assert p.locator('article textarea').first.input_value()=='另一句 & 100% 好🙂'
- click('#creators')
- assert p.locator('article').count()==1
- assert p.locator('article').first.get_attribute('id')=='r'+creators[0]
- click('[data-op=reply]')
+ assert p.locator('#list article textarea').first.input_value()=='另一句 & 100% 好🙂'
+ # Dragging reveals real adjacent cards, and cancel must roll both layers back.
+ def drag(x,y,dx,dy=0,steps=5):
+  for i in range(steps+1):
+   touch.send('Input.dispatchTouchEvent',{'type':'touchMove' if i else 'touchStart',
+    'touchPoints':[{'x':x+dx*i/steps,'y':y+dy*i/steps}]})
+ def lift(cancel=False):
+  touch.send('Input.dispatchTouchEvent',{'type':'touchCancel' if cancel else 'touchEnd','touchPoints':[]})
+ def settled():
+  p.locator("#strip.moving").wait_for(state="detached")
+  assert ev("!slide")
+ ev("document.activeElement.blur()")
+ drag(285,220,-150,14)
+ assert ev("lane==='friends' && slide.offset<-120 && thumb.getBoundingClientRect().left>55")
+ assert ev("document.querySelector('.neighbor .name').textContent.includes('sample_01')")
+ lift(True);settled()
+ assert ev("lane==='friends' && !strip.style.transform")
+ # A short deliberate flick may end before the browser delivers a move.
+ ev('''(()=>{
+   const target=list.querySelector('.body')
+   for(const [type,x] of [['touchstart',170],['touchend',138]]){
+    const t=new Touch({identifier:22,target,clientX:x,clientY:210})
+    target.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,touches:type==='touchend'?[]:[t],changedTouches:[t]}))
+   }
+ })()''')
+ settled()
+ assert ev("lane==='creators'")
+ swipe('#list article .body',100)
+ swipe('#list article textarea',-67,25);settled()
+ assert ev("lane==='creators'")
+ swipe('#list [data-op=skip]',92);settled()
+ assert ev("lane==='friends'")
+ swipe('#list [data-op=reply]',-66);settled()
+ assert ev("lane==='creators' && !urls.length && state.feed.every(x=>!x.status)")
+ swipe('#list [data-op=swap]',110);settled()
+ assert ev("lane==='friends' && state.feed[0].second")
+ # The browser may fire the next gesture before the last animation concludes.
+ drag(290,218,-170);lift()
+ assert ev("lane==='creators'")
+ drag(75,215,140);lift();settled()
+ assert ev("lane==='friends'")
+ p.emulate_media(reduced_motion='reduce')
+ swipe('#friends',-80)
+ assert ev("lane==='creators' && !slide")
+ click('#friends')
+ p.emulate_media(reduced_motion='no-preference')
+ click('#creators');settled()
+ assert p.locator('#list article').count()==1
+ assert p.locator('#list article').first.get_attribute('id')=='r'+creators[0]
+ click('#list [data-op=reply]')
  assert ev('new URL(lastURL).searchParams.get("in_reply_to")')==creators[0]
  assert ev('new URL(lastURL).searchParams.get("text")')==creators[3]
  assert ev("friendsN.textContent==='2' && creatorsN.textContent==='0'")
- click('#history');assert p.locator('article').count()==1
- swipe('article .body',120)
+ click('#history');assert p.locator('#list article').count()==1
+ swipe('#list article .body',120)
  assert ev("lane==='friends' && hist")
- swipe('.empty',-120)
+ swipe('#list .empty',-120)
  assert ev("lane==='creators' && hist")
- click('[data-op=restore]');click('#history');click('#friends')
+ click('#list [data-op=restore]');click('#history');click('#friends')
  p.reload()
- assert p.locator('article textarea').first.input_value()=='另一句 & 100% 好🙂'
+ assert p.locator('#list article textarea').first.input_value()=='另一句 & 100% 好🙂'
  recv('feed',{'rows':[friends,creators,legacy]})
  assert ev('state.feed.length===3')
- click('[data-op=reply]')
+ click('#list [data-op=reply]')
  assert ev('new URL(lastURL).searchParams.get("in_reply_to")')==friends[0]
  assert ev('new URL(lastURL).searchParams.get("text")')=='另一句 & 100% 好🙂'
  click('#postTab');assert not p.locator('#lanes').is_visible()
  click('#feedTab');assert ev("friendsN.textContent==='1'")
  recv('feed',{'rows':[legacy+['',{'lane':'creators'}]]})
  assert ev("friendsN.textContent==='0' && creatorsN.textContent==='2'")
- click('#creators');assert p.locator('article').count()==2
+ click('#creators');settled();assert p.locator('#list article').count()==2
 
  p.emulate_media(color_scheme='dark');p.set_viewport_size({'width':320,'height':690})
  assert ev('document.documentElement.scrollWidth')<=320
@@ -190,17 +235,17 @@ with sync_playwright() as api:
  {id:a[0],u:a[1],b:a[2],t:a[3],alt:a[4],at:a[5].at,received:a[5].at,status:'',m:a[5]}],
  rounds:[],edits:{},answers:{}})}""",oldrow)
  p.reload()
- assert p.locator('article textarea').first.input_value()==oldrow[3]
+ assert p.locator('#list article textarea').first.input_value()==oldrow[3]
  edit=oldrow[:3]+['在家躺着','没想好',dict(oldrow[5],previous=[oldrow[3]],previousAlt=[oldrow[4]])]
  recv('feed',{'rows':[edit]})
- assert p.locator('article textarea').first.input_value()=='在家躺着'
+ assert p.locator('#list article textarea').first.input_value()=='在家躺着'
  assert ev("state.feed[0].alt==='没想好' && state.feed.length===1")
- click('[data-op=swap]')
- p.locator('article textarea').first.fill('手动改的')
+ click('#list [data-op=swap]')
+ p.locator('#list article textarea').first.fill('手动改的')
  recv('feed',{'rows':[oldrow]})
  assert ev("state.feed[0].second && state.feed[0].alt==='手动改的'")
  assert ev("state.feed[0].t")==oldrow[3]
- click('[data-op=skip]')
+ click('#list [data-op=skip]')
  recv('feed',{'rows':[edit]})
  assert ev("state.feed[0].status==='已跳过' && state.feed[0].alt==='手动改的'")
  assert ev("state.feed[0].t")==oldrow[3]
@@ -208,7 +253,7 @@ with sync_playwright() as api:
  recv('feed',{'rows':[edit]})
  assert ev("state.feed[0].t==='旧版手改'")
  p.reload()
- assert p.locator('article textarea').first.input_value()=='手动改的'
+ assert p.locator('#list article textarea').first.input_value()=='手动改的'
  # Short comments should fit compactly without shrinking the text or actions.
  ev('localStorage.clear()');p.reload()
  sample=[[str(2000000000000000000+i),'demo_user','聊香港维港跨年','散场咋回去啊','怎么回去',{'at':now,'lane':'friends'}] for i in range(4)]
@@ -218,17 +263,35 @@ with sync_playwright() as api:
   p.emulate_media(color_scheme=theme)
   ev('localStorage.clear()');p.reload();ev("Phone.links='feed posts decision'")
   recv('feed',{'rows':sample});click('#friends')
-  cards=p.locator('article.comment')
+  cards=p.locator('#list article.comment')
   assert cards.count()==4
   h=cards.first.bounding_box()['height']
   print('Card height',width,theme,h)
-  assert h<=185
+  assert h<=174
   assert cards.first.evaluate("""a=>[...a.querySelectorAll('button')].every(b=>b.offsetHeight>=40)
    && getComputedStyle(a.querySelector('.body')).fontSize==='16px'
    && getComputedStyle(a.querySelector('textarea')).fontSize==='15px'""")
   assert cards.last.locator('textarea').evaluate('t=>t.scrollHeight<=t.clientHeight && t.clientHeight>80')
   assert ev('document.documentElement.scrollWidth')<=width
   if width==360:shot('shiju-compact')
+ # Deep reading positions are per lane. A tap still edits and a swipe never sends.
+ ev('localStorage.clear()');p.reload();ev("Phone.links='feed posts decision'")
+ longfeed=[[str(2020000000000000000+i),'person_'+str(i),'讨论'+str(i),'看看','',{'lane':'friends' if i%2 else 'creators','at':now}] for i in range(100)]
+ recv('feed',{'rows':longfeed})
+ ev("scrollTo(0,2400);$('toast').hidden=true")
+ drag(250,310,-145);lift();settled()
+ assert ev("lane==='creators' && scrollY===0")
+ ev('scrollTo(0,1234)')
+ drag(70,352,105);lift();settled()
+ assert ev("lane==='friends' && scrollY===2400")
+ # The inactive pane must be invalidated when only that lane receives a new item.
+ recv('feed',{'rows':[['2123456789012345678','new_author','刚发的','新推荐','',{'lane':'creators','at':now}]]})
+ click('#creators');settled()
+ assert ev("lane==='creators' && scrollY===1234 && !urls.length")
+ assert p.locator("#list .name").first.inner_text()=="@new_author"
+ ev('scrollTo(0,0)')
+ p.locator('#list article textarea').first.tap()
+ assert ev("document.activeElement===list.querySelector('textarea')")
  assert not errors,errors
- print('PASS: compact comments, simplified settings, touch navigation, comment lanes, direct publishing, status and draft handling, 100 replies, Google login UI, update button, comment file, import, duplicate filtering, edit, swap, URL, undo, skip, restore, scroll, persistence, selection, cancel, cutoff, narrow screen')
+ print('PASS: drag, cancel, reverse, scroll restoration, compact comments, simplified settings, touch navigation, comment lanes, direct publishing, status and draft handling, 100 replies, Google login UI, update button, comment file, import, duplicate filtering, edit, swap, URL, undo, skip, restore, scroll, persistence, selection, cancel, cutoff, narrow screen')
  b.close()
