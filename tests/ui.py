@@ -94,9 +94,40 @@ with sync_playwright() as api:
  assert ev('urls.map(s=>new URL(s).searchParams.get("text"))')==[x[3] for x in batch]
  assert ev('state.feed.every(r=>r.status==="已打开")')
 
+ # Mixed feeds: explicit lane, plain legacy text, local edits and history.
+ ev('localStorage.clear()');p.reload();ev("Phone.links='feed posts decision'")
+ friends=rows[0][:5]+[dict(rows[0][5],lane='friends')]
+ creators=rows[1][:5]+[dict(rows[1][5],lane='creators')]
+ legacy=rows[2][:4];legacy[2]='蓝V交友，聊聊看什么书'
+ recv('feed',{'rows':[friends,creators,legacy]})
+ assert ev("friendsN.textContent==='2' && creatorsN.textContent==='1'")
+ assert p.locator('article').count()==2
+ click('[data-op=swap]');p.locator('article textarea').first.fill('另一句 & 100% 好🙂')
+ click('#creators')
+ assert p.locator('article').count()==1
+ assert p.locator('article').first.get_attribute('id')=='r'+creators[0]
+ click('[data-op=reply]')
+ assert ev('new URL(lastURL).searchParams.get("in_reply_to")')==creators[0]
+ assert ev('new URL(lastURL).searchParams.get("text")')==creators[3]
+ assert ev("friendsN.textContent==='2' && creatorsN.textContent==='0'")
+ click('#history');assert p.locator('article').count()==1
+ click('[data-op=restore]');click('#history');click('#friends')
+ p.reload()
+ assert p.locator('article textarea').first.input_value()=='另一句 & 100% 好🙂'
+ recv('feed',{'rows':[friends,creators,legacy]})
+ assert ev('state.feed.length===3')
+ click('[data-op=reply]')
+ assert ev('new URL(lastURL).searchParams.get("in_reply_to")')==friends[0]
+ assert ev('new URL(lastURL).searchParams.get("text")')=='另一句 & 100% 好🙂'
+ click('#postTab');assert not p.locator('#lanes').is_visible()
+ click('#feedTab');assert ev("friendsN.textContent==='1'")
+ recv('feed',{'rows':[legacy+['',{'lane':'creators'}]]})
+ assert ev("friendsN.textContent==='0' && creatorsN.textContent==='2'")
+ click('#creators');assert p.locator('article').count()==2
+
  p.emulate_media(color_scheme='dark');p.set_viewport_size({'width':320,'height':690})
  assert ev('document.documentElement.scrollWidth')<=320
  shot('dark')
  assert not errors,errors
- print('PASS: direct publishing, status and draft handling, 100 replies, Google login UI, update button, comment file, import, duplicate filtering, edit, swap, URL, undo, skip, restore, scroll, persistence, selection, cancel, cutoff, narrow screen')
+ print('PASS: comment lanes, direct publishing, status and draft handling, 100 replies, Google login UI, update button, comment file, import, duplicate filtering, edit, swap, URL, undo, skip, restore, scroll, persistence, selection, cancel, cutoff, narrow screen')
  b.close()
