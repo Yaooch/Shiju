@@ -180,6 +180,35 @@ with sync_playwright() as api:
  p.emulate_media(color_scheme='dark');p.set_viewport_size({'width':320,'height':690})
  assert ev('document.documentElement.scrollWidth')<=320
  shot('dark')
+ assert ev("getComputedStyle(document.body).backgroundColor")=='rgb(11, 11, 12)'
+ p.emulate_media(color_scheme='light')
+ assert ev("getComputedStyle(document.body).backgroundColor")=='rgb(245, 247, 252)'
+
+ # Upgrade without losing edits or progress, including a silent refresh with no new IDs.
+ oldrow=[rows[0][0],'demo','你们去哪跨年','在家等电视倒计时','看看晚会',{'at':now,'lane':'friends'}]
+ p.evaluate("""a=>{localStorage.shiju=JSON.stringify({lane:'friends',feed:[
+ {id:a[0],u:a[1],b:a[2],t:a[3],alt:a[4],at:a[5].at,received:a[5].at,status:'',m:a[5]}],
+ rounds:[],edits:{},answers:{}})}""",oldrow)
+ p.reload()
+ assert p.locator('article textarea').first.input_value()==oldrow[3]
+ edit=oldrow[:3]+['在家躺着','没想好',dict(oldrow[5],previous=[oldrow[3]],previousAlt=[oldrow[4]])]
+ recv('feed',{'rows':[edit]})
+ assert p.locator('article textarea').first.input_value()=='在家躺着'
+ assert ev("state.feed[0].alt==='没想好' && state.feed.length===1")
+ click('[data-op=swap]')
+ p.locator('article textarea').first.fill('手动改的')
+ recv('feed',{'rows':[oldrow]})
+ assert ev("state.feed[0].second && state.feed[0].alt==='手动改的'")
+ assert ev("state.feed[0].t")==oldrow[3]
+ click('[data-op=skip]')
+ recv('feed',{'rows':[edit]})
+ assert ev("state.feed[0].status==='已跳过' && state.feed[0].alt==='手动改的'")
+ assert ev("state.feed[0].t")==oldrow[3]
+ ev("let legacyDraft=state.feed[0];legacyDraft.status='';legacyDraft.t='旧版手改';delete legacyDraft.tSynced;save()")
+ recv('feed',{'rows':[edit]})
+ assert ev("state.feed[0].t==='旧版手改'")
+ p.reload()
+ assert p.locator('article textarea').first.input_value()=='手动改的'
  assert not errors,errors
  print('PASS: simplified settings, touch navigation, comment lanes, direct publishing, status and draft handling, 100 replies, Google login UI, update button, comment file, import, duplicate filtering, edit, swap, URL, undo, skip, restore, scroll, persistence, selection, cancel, cutoff, narrow screen')
  b.close()

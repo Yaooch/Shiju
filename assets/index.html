@@ -5,7 +5,7 @@
 <title>拾句</title><link rel="icon" href="data:,">
 <style>
 :root{color-scheme:light dark;--bg:#f5f7fc;--paper:#fff;--ink:#132139;--sub:#65748d;--line:#e2e8f2;--light:#f2f5fc;--blue:#2858df;--tint:#e8efff;--brand:#2858df}
-@media(prefers-color-scheme:dark){:root{--bg:#11151c;--paper:#171d27;--ink:#edf3ff;--sub:#9caec7;--line:#283347;--light:#202939;--blue:#91b2ff;--tint:#253861;--brand:#3866e6}}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0b0c;--paper:#151516;--ink:#f2f2f3;--sub:#ababaf;--line:#2a2a2d;--light:#212123;--blue:#99b9ff;--tint:#222d43;--brand:#3866e6}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:auto;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif;overscroll-behavior:none;overflow-x:hidden}
 header,nav,.row,.actions,.meta,.title{display:flex;align-items:center;gap:10px}
@@ -102,7 +102,7 @@ body:has(#lanes:not([hidden])) #notice{top:123px}
 <button id="alerts" onclick="Phone.notifyPosts()">开启主帖提醒</button>
 <p id="remind">后台提醒可能延迟，打开拾句即可刷新。</p>
 </details>
-<footer><small class="grow">拾句 1.4.3</small><button id="upgrade" onclick="Phone.update()">检查更新</button></footer></dialog>
+<footer><small class="grow">拾句 1.4.4</small><button id="upgrade" onclick="Phone.update()">检查更新</button></footer></dialog>
 <dialog id="input"><h2>导入评论</h2><p>支持拾句链接、评论名单或每行一条 X 原帖链接。会自动去重并保留之前的进度。</p><textarea id="raw" placeholder="粘贴到这里"></textarea><p id="err"></p>
 <div class="row"><button class="grow" onclick="$('input').close()">取消</button><button class="primary grow" id="import">导入</button></div></dialog>
 <dialog id="compose"><div class="row"><h2 class="grow">写主帖</h2><button onclick="this.closest('dialog').close()">关闭</button></div>
@@ -166,7 +166,16 @@ function tip(msg,undo){
  t.onclick=()=>{t.hidden=true;if(undo)undo()}
  timer=setTimeout(()=>t.hidden=true,undo?4700:3000)
 }
-function merge(data){
+// Legacy rows have no edit flag. Only migrate exact, known previous suggestions.
+function refreshDraft(row,key,value,previous){
+ if(row.status||row[key+'Edited']||row[key]===value||!value||value.length>5000)return
+ let known=row[key+'Synced']===true||Array.isArray(previous)&&previous.includes(row[key])
+ if(!known)return
+ row[key]=value
+ row[key+'Synced']=true
+ moved=true
+}
+function merge(data,cloud=false){
  moved=false
  if(!Array.isArray(data)||data.length>800)throw Error()
  let fresh=[],seen=new Map(state.feed.map(r=>[r.id,r]))
@@ -176,7 +185,15 @@ function merge(data){
   if(!/^\d{10,20}$/.test(id)||!/^\w{1,15}$/.test(u))throw Error()
   let m=meta&&typeof meta==='object'?meta:{},old=seen.get(id)
   if(old){
-   if(!old.alt&&!old.dual&&typeof alt==='string'&&alt){old.alt=alt;moved=true}
+   if(cloud&&!old.status){
+    refreshDraft(old,'t',t,m.previous)
+    if(typeof alt==='string')refreshDraft(old,'alt',alt,m.previousAlt)
+    if(old.t===t)old.tSynced=true
+    if(old.alt===alt)old.altSynced=true
+   }
+   if(!old.status&&!old.alt&&!old.dual&&!old.altEdited&&typeof alt==='string'&&alt&&alt.length<=5000){
+    old.alt=alt;old.altSynced=cloud;moved=true
+   }
    if((m.lane==='friends'||m.lane==='creators')&&old.m.lane!==m.lane){
     old.m.lane=m.lane;moved=true
    }
@@ -184,7 +201,8 @@ function merge(data){
   }
   let at=Number(m.at)||Date.now()
   if(at<Date.now()-day||at>Date.now()+300000)continue
-  let row={id,u,b,t,alt:typeof alt==='string'?alt:'',m,at,received:Date.now(),status:''}
+  let {previous,previousAlt,...info}=m
+  let row={id,u,b,t,alt:typeof alt==='string'?alt:'',m:info,at,received:Date.now(),status:'',tSynced:cloud,altSynced:cloud}
   fresh.push(row);seen.set(id,row)
  }
  state.feed=fresh.concat(state.feed);save();return fresh.length
@@ -235,7 +253,7 @@ function mark(r,s){
 function rowFor(el){return state.feed.find(r=>'r'+r.id===el.closest('article').id)}
 list.oninput=e=>{
  let t=e.target;fit(t)
- if(tab==='feed'){let r=rowFor(t);r[r.second?'alt':'t']=t.value}
+ if(tab==='feed'){let r=rowFor(t),key=r.second?'alt':'t';r[key]=t.value;r[key+'Edited']=true}
  else state.edits[current().id+'-'+t.dataset.i]=t.value
  save()
 }
@@ -448,7 +466,7 @@ function receive(op,s){
   }
   let obj=JSON.parse(s),old=anchor()
   if(op==='feed'){
-   let n=merge(obj.rows);if(n)added+=n
+   let n=merge(obj.rows,true);if(n)added+=n
    if(tab!=='feed'||(hist&&!moved)){if(n)tip('新增 '+n+' 条评论');return}
    let here=state.feed.slice(0,n).filter(r=>laneOf(r)===lane).length
    if(n&&!here&&state.lane&&!moved){

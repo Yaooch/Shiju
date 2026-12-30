@@ -43,6 +43,7 @@
 
 - feed.rows 每行依次为字符串形式的帖子 ID、不带 @ 的账号、原文或摘要、回复、备用回复以及元数据。后两项可省。元数据可含 lane、at、blue、likes、replies、views 和来自 pbs.twimg.com/profile_images/ 的 avatar。多批按 ID 合并，最新优先。
 - lane 取 friends（蓝V交友）或 creators（大V）。blue 只表示认证状态。缺省时按原帖摘要里的交友关键词归类，其余进大V。旧版本会忽略 lane。对已有 ID 补发 lane 可修正归类，保留本机编辑、换句状态和处理进度。
+- 1.4.4 起，云端可更新待处理且未手改的两句推荐。旧版没有编辑标记，迁移时可在元数据中提供 previous、previousAlt 两个旧推荐字符串数组，只有与相应旧稿完全一致时才替换。不要将用户编辑内容写入这些数组。缺少依据时保留本机草稿。已处理记录不改文案。
 - posts.rounds 最新在前。每轮 id 必须唯一，换稿换 id。until 为截止时间，items 为候选正文数组，recommend 与 auto 从 1 开始，auto 为 0 表示无自动项。state 支持 open、accepted、scheduled、sent、failed、review、expired、skipped。text 为结果描述或发布正文。
 - decision.round 是本轮 id。index 从 1 开始，0 表示跳过整轮，text 为选择后确认的正文，at 为提交时间。带 direct 的 index=0 表示手机接管，directIndex 为所选序号。云端跳过整轮，不自动补发，结果看手机或 Buffer。云端仅处理当前轮的有效决定。文件不能授予发布权限。
 

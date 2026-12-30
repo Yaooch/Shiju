@@ -3,6 +3,8 @@ package app.jadepool.shiju;
 import android.app.*;
 import android.app.job.*;
 import android.content.*;
+import android.content.res.Configuration;
+import android.graphics.drawable.ColorDrawable;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.*;
@@ -18,6 +20,7 @@ public class Main extends Activity {
     static final String[] files={"feed","posts","decision"};
     final ExecutorService io=Executors.newSingleThreadExecutor();
     WebView page;
+    FrameLayout root;
     SharedPreferences prefs;
     boolean ready, busy, signingIn;
     volatile boolean checking;
@@ -27,7 +30,7 @@ public class Main extends Activity {
         prefs=getSharedPreferences("sync",0);
         if(prefs.contains("shiju.update"))prefs.edit().remove("shiju.update").remove("checked").apply();
         page=new WebView(this);
-        FrameLayout root=new FrameLayout(this);
+        root=new FrameLayout(this);
         root.addView(page);
         if(Build.VERSION.SDK_INT>=30) {
             getWindow().setDecorFitsSystemWindows(false);
@@ -38,6 +41,7 @@ public class Main extends Activity {
             });
         }
         setContentView(root);
+        applySystemBars();
         WebSettings w=page.getSettings();
         w.setAllowFileAccess(false); w.setAllowContentAccess(false);
         w.setJavaScriptEnabled(true); w.setDomStorageEnabled(true);
@@ -51,6 +55,41 @@ public class Main extends Activity {
         try {
             page.loadDataWithBaseURL("https://shiju.invalid/",read(getAssets().open("index.html")),"text/html","utf-8",null);
         } catch(IOException e){throw new IllegalStateException(e);}
+    }
+
+    @Override public void onConfigurationChanged(Configuration config){
+        super.onConfigurationChanged(config);
+        applySystemBars();
+    }
+
+    // Edge-to-edge windows expose the root padding behind the status bar.
+    private void applySystemBars(){
+        boolean night=(getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                ==Configuration.UI_MODE_NIGHT_YES;
+        int surface=getColor(R.color.surface);
+        Window window=getWindow();
+        window.setBackgroundDrawable(new ColorDrawable(surface));
+        root.setBackgroundColor(surface);
+        page.setBackgroundColor(surface);
+        if(Build.VERSION.SDK_INT>=29){
+            window.setStatusBarContrastEnforced(false);
+            window.setNavigationBarContrastEnforced(false);
+        }
+        if(Build.VERSION.SDK_INT<35){
+            window.setStatusBarColor(surface);
+            window.setNavigationBarColor(getColor(R.color.bottom_bar));
+        }
+        if(Build.VERSION.SDK_INT>=30){
+            WindowInsetsController bars=window.getInsetsController();
+            int icons=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                    |WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            if(bars!=null)bars.setSystemBarsAppearance(night?0:icons,icons);
+        }else{
+            View decor=window.getDecorView();
+            int icons=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            int flags=decor.getSystemUiVisibility();
+            decor.setSystemUiVisibility(night?flags&~icons:flags|icons);
+        }
     }
 
     void deliver(){
