@@ -123,52 +123,53 @@ public class Main extends Activity {
                     });
                     return;
                 }
-                call("login","正在准备同步文件…");
-                new Drive(this,r).connect(r);
-                loginDone("");
+                call("login","正在同步评论和主帖…");
+                JSONObject[] data=new Drive(this,r).connect(r);
+                runOnUiThread(()->{
+                    loginDone("");
+                    for(int i=0;i<files.length;i++)call(files[i],data[i].toString());
+                    call("done","");
+                });
             }catch(Exception e){
-                loginDone(e instanceof IOException?"云盘连接失败，请检查网络和同步文件后重试":"连接失败，请检查 Google 授权和 Play 服务");
+                loginDone(loginError(e));
             }
         });
+    }
+    static String loginError(Exception e){
+        Throwable cause=e instanceof ExecutionException&&e.getCause()!=null?e.getCause():e;
+        if(cause instanceof Drive.LinkError)return cause.getMessage();
+        if(cause instanceof com.google.android.gms.common.api.ApiException){
+            int code=((com.google.android.gms.common.api.ApiException)cause).getStatusCode();
+            if(code==16||code==12501)return "已取消授权，可重新选择账号。";
+            if(code==7)return "连接 Google 失败，请检查网络后重试。";
+            if(code==10)return "Google 尚未识别此版本的签名，请稍后重试（10）。";
+            return "Google 授权未完成，请重试（"+code+"）。";
+        }
+        if(cause instanceof SecurityException)return "未获得拾句同步权限，请重新授权。";
+        if(cause instanceof TimeoutException||cause instanceof java.net.SocketTimeoutException)
+            return "连接 Google 超时，请检查网络后重试。";
+        if(cause instanceof IOException)return "暂时无法读取 Google Drive，请检查网络后重试。";
+        return "连接失败，请检查 Google Play 服务后重试。";
     }
     void loginDone(String error){
         runOnUiThread(()->{
             signingIn=false;
             call("login",error);
-            if(error.isEmpty()){call("bound","3");refresh();}
+            if(error.isEmpty())call("bound","3");
         });
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
         if(code==Updates.INSTALL_SETTINGS){Updates.authorized(this);return;}
-        if(code==71||code==72){
-            if(result!=RESULT_OK||data==null||data.getData()==null)return;
-            Uri uri=data.getData();
-            if(!"content".equals(uri.getScheme())||prefs.contains("google"))return;
-            String kind=code==71?"feed":"posts";
-            io.execute(()->{
-                try{
-                    JSONObject file=new JSONObject(read(getContentResolver().openInputStream(uri)));
-                    file.getJSONArray(code==71?"rows":"rounds");
-                    if(!kind.equals(file.getString("type")))throw new IOException();
-                    getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    if(prefs.contains("google"))return;
-                    String old=prefs.getString(kind,null);
-                    prefs.edit().putString(kind,uri.toString()).apply();
-                    if(old!=null&&!old.equals(uri.toString())&&old.startsWith("content://")){
-                        try{getContentResolver().releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
-                    }
-                    call(kind,file.toString());
-                    call("resume","");
-                    call("tip",code==71?"已连接评论文件":"已连接主帖文件");
-                }catch(Exception e){call("tip",code==71?"请选云盘中的 01-评论.txt":"请选云盘中的 02-主帖.txt");}
-            });
-            return;
-        }
         if(code!=42)return;
-        if(result!=RESULT_OK||data==null){loginDone("已取消授权");return;}
-        try{login(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data));}
-        catch(Exception e){loginDone("Google 授权失败，请重试");}
+        if(data==null){loginDone("未完成 Google 授权，请重新选择账号。");return;}
+        try{
+            AuthorizationResult auth=Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data);
+            if(result!=RESULT_OK||auth==null||auth.hasResolution()){
+                loginDone("未完成 Google 授权，请重新选择账号。");return;
+            }
+            login(auth);
+        }catch(Exception e){loginDone(loginError(e));}
     }
     final Publisher publisher=new Publisher(this);
     class Bridge {
@@ -185,16 +186,6 @@ public class Main extends Activity {
         }
         @JavascriptInterface public boolean cloud(){return prefs.contains("google");}
         @JavascriptInterface public void bind(){runOnUiThread(()->{if(!signingIn)login(null);});}
-        @JavascriptInterface public void pickReadOnly(boolean posts){
-            runOnUiThread(()->{
-                if(prefs.contains("google")||signingIn)return;
-                try{
-                    Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-                    startActivityForResult(i,posts?72:71);
-                }catch(Exception e){call("tip","未找到系统文件选择器");}
-            });
-        }
         @JavascriptInterface public void notifyPosts(){
             runOnUiThread(()->{
                 if(Build.VERSION.SDK_INT>=33)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},2);

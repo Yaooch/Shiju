@@ -16,7 +16,9 @@ import org.json.*;
 final class Drive implements Posting.Cloud {
     static final String SCOPE="https://www.googleapis.com/auth/drive.file";
     static final String[] NAMES={"01-评论.txt","02-主帖.txt","03-选择.txt"};
-    static final String[] INITIAL={"{\"type\":\"feed\",\"rows\":[]}","{\"type\":\"posts\",\"rounds\":[]}","{\"type\":\"decision\",\"round\":\"\"}"};
+    static final class LinkError extends IOException {
+        LinkError(String message){super(message);}
+    }
     static final String FOLDER="拾句同步";
     private final String token;
     final SharedPreferences prefs;
@@ -53,35 +55,43 @@ final class Drive implements Posting.Cloud {
             }
             int code=h.getResponseCode();
             if(code==401)throw new SecurityException();
+            if(code==403)throw new LinkError("Google Drive 暂不允许访问，请核对账号和授权。");
+            if(code==404)throw new LinkError("找不到原来的同步内容，请核对账号后重试。");
             if(code!=200&&code!=201)throw new IOException("Drive "+code);
             return new JSONObject(Main.read(h.getInputStream()));
         }finally{h.disconnect();}
     }
-    private String ensure(String name,String parent,String initial)throws Exception{
-        String q="trashed=false and name='"+name+"' and '"+parent+"' in parents";
-        JSONArray list=request("drive/v3/files?fields=files(id)&pageSize=2&q="+Uri.encode(q),"GET",null,null).getJSONArray("files");
-        if(list.length()>1)throw new IOException("Duplicate files");
-        if(list.length()==1)return list.getJSONObject(0).getString("id");
-        // Migration: never create a parallel folder when Drive cannot see the original.
-        if(list.length()==0)throw new IOException("Missing shared sync file");
-        JSONObject meta=new JSONObject().put("name",name).put("parents",new JSONArray().put(parent));
-        if(initial==null)return request("drive/v3/files","POST","application/json",
-            meta.put("mimeType","application/vnd.google-apps.folder").toString()).getString("id");
-        String data="--shiju\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+meta.put("mimeType","text/plain")+
-            "\r\n--shiju\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n"+initial+"\r\n--shiju--\r\n";
-        return request("upload/drive/v3/files?uploadType=multipart","POST","multipart/related; boundary=shiju",data).getString("id");
+    private String find(String name,String parent,boolean folder)throws Exception{
+        String mime=folder?"application/vnd.google-apps.folder":"text/plain";
+        String q="trashed=false and name='"+name+"' and '"+parent+"' in parents and mimeType='"+mime+"'";
+        String path="drive/v3/files?fields=nextPageToken,files(id)&pageSize=2&q="+Uri.encode(q);
+        JSONObject page=request(path,"GET",null,null);
+        JSONArray list=page.getJSONArray("files");
+        if(list.length()>1||page.has("nextPageToken"))
+            throw new LinkError("同步内容有重名或无法唯一确定，已保留原有连接。");
+        if(list.length()==0)throw new LinkError(folder?
+            "这个账号看不到「拾句同步」，请换用原来的 Google 账号。":
+            "未能读取完整的拾句内容，请核对账号和授权。");
+        return list.getJSONObject(0).getString("id");
     }
-    void connect(AuthorizationResult result)throws Exception{
-        String folder=ensure(FOLDER,"root",null);
+    JSONObject[] connect(AuthorizationResult result)throws Exception{
+        String folder=find(FOLDER,"root",true);
+        JSONObject[] content=new JSONObject[Main.files.length];
         Account account=result.toGoogleSignInAccount()==null?null:result.toGoogleSignInAccount().getAccount();
         SharedPreferences.Editor edit=prefs.edit().putString("google",account==null?"":account.name);
         for(int i=0;i<Main.files.length;i++){
-            String id=ensure(NAMES[i],folder,INITIAL[i]);
+            String id=find(NAMES[i],folder,false);
             String type=Main.files[i];
-            if(!type.equals(fetch(id).getString("type")))throw new IOException();
+            JSONObject item=fetch(id);
+            if(!type.equals(item.optString("type"))||
+                ("feed".equals(type)&&item.optJSONArray("rows")==null)||
+                ("posts".equals(type)&&item.optJSONArray("rounds")==null))
+                throw new LinkError("同步内容格式有误，已保留原有连接。");
+            content[i]=item;
             edit.putString(type,id);
         }
         edit.apply();
+        return content;
     }
     private JSONObject fetch(String id)throws Exception{
         return request("drive/v3/files/"+Uri.encode(id)+"?alt=media","GET",null,null);

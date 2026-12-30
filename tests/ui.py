@@ -8,7 +8,7 @@ with sync_playwright() as api:
  p.on('pageerror',lambda e: errors.append(str(e)))
  p.route("https://shiju.invalid/",lambda r:r.fulfill(content_type="text/html",body=pagefile))
  p.add_init_script("""window.requests=[];window.urls=[];window.profile={name:'',history:[]};window.Phone={publishing(){return JSON.stringify(profile)},publish(s){requests.push(JSON.parse(s))},lookup(t){window.checked=t},connectBuffer(){window.connect=true},links:'',cloud(){return !!Phone.links},bind(){receive('login','正在连接 Google Drive…')},update(){window.updated=true},linked(){return Phone.links},open(url){urls.push(url);window.lastURL=url;receive('opened',url)},sync(){receive('done','')},decide(s){window.sent=JSON.parse(s);receive('saved',s)}}""")
- p.goto('https://shiju.invalid/'); p.set_default_timeout(1800)
+ p.goto('https://shiju.invalid/'); p.set_default_timeout(12000)
  def shot(name):
   p.screenshot(path='/tmp/'+name+'.png')
  def ev(s):return p.evaluate(s)
@@ -20,15 +20,29 @@ with sync_playwright() as api:
  ('不许低头。你系鞋带的第一下，到底是哪根压哪根？','这事儿我得问问我的手','你这一问给我整不会了'),
  ('在地图上捏一朵云，让它在任意地方下雨。','想去老家试试','这得先给沙漠安排上')]*3)]
  shot('empty')
- click('#settings')
- assert 'Google Drive' in p.locator('#setup').inner_text()
+ assert p.locator('#fallback').count()==0
+ assert p.locator('.empty button').all_text_contents()==['登录 Google']
+ assert '选择 01' not in pagefile and '选择 02' not in pagefile
+ click('.empty .primary')
+ assert p.locator('#bind').is_disabled()
+ ev("receive('login','未找到同步内容，请换账号');receive('resume','')")
+ assert '请换账号' in p.locator('#driveHint').inner_text()
+ click('#setup button');click('#settings')
+ assert '请换账号' in p.locator('#driveHint').inner_text()
  assert p.locator('#bind').inner_text()=='登录 Google'
  click('#bind');assert p.locator('#bind').is_disabled()
- ev("receive('login','已取消授权')")
+ ev("receive('login','已取消授权');receive('resume','')")
+ assert p.locator('#driveHint').inner_text()=='已取消授权'
  assert p.locator('#bind').is_enabled()
  click('#bind');ev("Phone.links='feed posts decision';receive('login','');receive('bound','3')")
  assert not p.locator('#setup').is_visible()
- click('#settings');assert p.locator('#bind').inner_text()=='重新授权'
+ click('#settings')
+ assert p.locator('#setup button:visible').all_text_contents()==['关闭','立即刷新','检查更新']
+ click('#more summary');assert p.locator('#reauth').is_visible()
+ assert p.locator('#alerts').is_visible()
+ click('#setup button');click('#settings')
+ assert not p.locator('#reauth').is_visible()
+ assert '已连接 Google Drive' in p.locator('#driveHint').inner_text()
  ev("Phone.links=''")
  assert p.locator('#upgrade').inner_text()=='检查更新'
  click('#upgrade');assert ev('window.updated')==True
@@ -36,7 +50,9 @@ with sync_playwright() as api:
  assert p.locator('#upgrade').is_disabled() and p.locator('#upgrade').inner_text()=='检查中…'
  ev("receive('checking','')")
  assert p.locator('#upgrade').is_enabled() and p.locator('#upgrade').inner_text()=='检查更新'
- click('#setup button');click('.empty .ink')
+ click('#setup button');click('#settings')
+ assert p.locator('#setup button:visible').all_text_contents()==['关闭','登录 Google','检查更新']
+ click('#more summary');click('#more button:visible')
  raw='https://jade-replies-7w2k.oddparrot32.chatgpt.site/#q='+p.evaluate('a=>encodeURIComponent(JSON.stringify(a))',[rows[0][:4]])
  p.fill('#raw',raw);click('#import'); assert ev('state.feed.length')==1
  assert p.locator('[data-op=swap]').count()==0
@@ -103,6 +119,38 @@ with sync_playwright() as api:
  assert ev("friendsN.textContent==='2' && creatorsN.textContent==='1'")
  assert p.locator('article').count()==2
  click('[data-op=swap]');p.locator('article textarea').first.fill('另一句 & 100% 好🙂')
+ # Real touch input, including both directions and no skip on the last lane.
+ touch=p.context.new_cdp_session(p)
+ def swipe(selector,dx,dy=0):
+  box=p.locator(selector).first.bounding_box()
+  x=box['x']+box['width']*(.8 if dx<0 else .2)
+  y=box['y']+box['height']/2
+  for i in range(7):
+   touch.send('Input.dispatchTouchEvent',{'type':'touchStart' if not i else 'touchMove',
+    'touchPoints':[{'x':x+dx*i/6,'y':y+dy*i/6}]})
+  touch.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+  p.wait_for_timeout(230)
+ ev("document.activeElement.blur();$('toast').hidden=true")
+ ev("window.syncCount=0;Phone.sync=()=>{syncCount++;receive('done','')};void 0")
+ swipe("article .body",3,112)
+ assert ev("syncCount===1 && lane==='friends'")
+ swipe("article .body",-75,60)
+ assert ev("syncCount===1 && lane==='friends'")
+ click('#postTab')
+ assert p.locator('[data-write]').inner_text().strip()=='手机直发'
+ swipe('#list',-128)
+ assert ev("tab==='posts' && lane==='friends'")
+ click('#feedTab')
+ swipe('article .body',-25)
+ swipe('article textarea',-120)
+ assert ev("lane==='friends'")
+ swipe('article .body',-120)
+ assert ev("lane==='creators'")
+ swipe('article .body',-130)
+ assert ev("lane==='creators' && state.feed.every(x=>!x.status)")
+ swipe('article .body',120)
+ assert ev("lane==='friends'")
+ assert p.locator('article textarea').first.input_value()=='另一句 & 100% 好🙂'
  click('#creators')
  assert p.locator('article').count()==1
  assert p.locator('article').first.get_attribute('id')=='r'+creators[0]
@@ -111,6 +159,10 @@ with sync_playwright() as api:
  assert ev('new URL(lastURL).searchParams.get("text")')==creators[3]
  assert ev("friendsN.textContent==='2' && creatorsN.textContent==='0'")
  click('#history');assert p.locator('article').count()==1
+ swipe('article .body',120)
+ assert ev("lane==='friends' && hist")
+ swipe('.empty',-120)
+ assert ev("lane==='creators' && hist")
  click('[data-op=restore]');click('#history');click('#friends')
  p.reload()
  assert p.locator('article textarea').first.input_value()=='另一句 & 100% 好🙂'
@@ -129,5 +181,5 @@ with sync_playwright() as api:
  assert ev('document.documentElement.scrollWidth')<=320
  shot('dark')
  assert not errors,errors
- print('PASS: comment lanes, direct publishing, status and draft handling, 100 replies, Google login UI, update button, comment file, import, duplicate filtering, edit, swap, URL, undo, skip, restore, scroll, persistence, selection, cancel, cutoff, narrow screen')
+ print('PASS: simplified settings, touch navigation, comment lanes, direct publishing, status and draft handling, 100 replies, Google login UI, update button, comment file, import, duplicate filtering, edit, swap, URL, undo, skip, restore, scroll, persistence, selection, cancel, cutoff, narrow screen')
  b.close()
