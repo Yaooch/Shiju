@@ -62,6 +62,8 @@ final class Drive implements Posting.Cloud {
         JSONArray list=request("drive/v3/files?fields=files(id)&pageSize=2&q="+Uri.encode(q),"GET",null,null).getJSONArray("files");
         if(list.length()>1)throw new IOException("Duplicate files");
         if(list.length()==1)return list.getJSONObject(0).getString("id");
+        // Migration: never create a parallel folder when Drive cannot see the original.
+        if(list.length()==0)throw new IOException("Missing shared sync file");
         JSONObject meta=new JSONObject().put("name",name).put("parents",new JSONArray().put(parent));
         if(initial==null)return request("drive/v3/files","POST","application/json",
             meta.put("mimeType","application/vnd.google-apps.folder").toString()).getString("id");

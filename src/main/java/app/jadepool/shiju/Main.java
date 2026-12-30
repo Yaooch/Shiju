@@ -141,6 +141,30 @@ public class Main extends Activity {
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
         if(code==Updates.INSTALL_SETTINGS){Updates.authorized(this);return;}
+        if(code==71||code==72){
+            if(result!=RESULT_OK||data==null||data.getData()==null)return;
+            Uri uri=data.getData();
+            if(!"content".equals(uri.getScheme())||prefs.contains("google"))return;
+            String kind=code==71?"feed":"posts";
+            io.execute(()->{
+                try{
+                    JSONObject file=new JSONObject(read(getContentResolver().openInputStream(uri)));
+                    file.getJSONArray(code==71?"rows":"rounds");
+                    if(!kind.equals(file.getString("type")))throw new IOException();
+                    getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    if(prefs.contains("google"))return;
+                    String old=prefs.getString(kind,null);
+                    prefs.edit().putString(kind,uri.toString()).apply();
+                    if(old!=null&&!old.equals(uri.toString())&&old.startsWith("content://")){
+                        try{getContentResolver().releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
+                    }
+                    call(kind,file.toString());
+                    call("resume","");
+                    call("tip",code==71?"已连接评论文件":"已连接主帖文件");
+                }catch(Exception e){call("tip",code==71?"请选云盘中的 01-评论.txt":"请选云盘中的 02-主帖.txt");}
+            });
+            return;
+        }
         if(code!=42)return;
         if(result!=RESULT_OK||data==null){loginDone("已取消授权");return;}
         try{login(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data));}
@@ -161,6 +185,16 @@ public class Main extends Activity {
         }
         @JavascriptInterface public boolean cloud(){return prefs.contains("google");}
         @JavascriptInterface public void bind(){runOnUiThread(()->{if(!signingIn)login(null);});}
+        @JavascriptInterface public void pickReadOnly(boolean posts){
+            runOnUiThread(()->{
+                if(prefs.contains("google")||signingIn)return;
+                try{
+                    Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                    startActivityForResult(i,posts?72:71);
+                }catch(Exception e){call("tip","未找到系统文件选择器");}
+            });
+        }
         @JavascriptInterface public void notifyPosts(){
             runOnUiThread(()->{
                 if(Build.VERSION.SDK_INT>=33)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},2);

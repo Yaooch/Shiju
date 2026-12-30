@@ -86,9 +86,9 @@ body:has(#lanes:not([hidden])) #notice{top:123px}
 <div id="badge"></div>
 <div class="row"><button id="refresh" class="soft" onclick="sync()">立即刷新</button><button class="ink" id="alerts" onclick="Phone.notifyPosts()">开启主帖提醒</button></div>
 <p id="remind">后台提醒可能延迟，5 分钟选稿请留意 Dot 消息。</p>
-<p id="fallback">也可以从 Dot 分享拾句链接，单次导入评论。</p>
+<div id="fallback"><p>从系统文件选择器进入 Google Drive → 拾句同步，分别选择原来的两份文件。只读，打开或下拉时刷新。</p><div class="row"><button class="soft" onclick="Phone.pickReadOnly(false)">选择 01 评论</button><button class="soft" onclick="Phone.pickReadOnly(true)">选择 02 主帖</button></div></div>
 <button class="soft" onclick="showPaste('')">导入评论链接或名单</button>
-<div class="row" style="margin-top:15px;border-top:1px solid var(--line);padding-top:10px"><small class="grow">拾句 1.4.0</small><button class="soft" id="upgrade" onclick="Phone.update()">检查更新</button></div></dialog>
+<div class="row" style="margin-top:15px;border-top:1px solid var(--line);padding-top:10px"><small class="grow">拾句 1.4.1</small><button class="soft" id="upgrade" onclick="Phone.update()">检查更新</button></div></dialog>
 <dialog id="input"><h2>导入评论</h2><p>支持拾句链接、01 评论文件内容、评论数组或每行一条 X 原帖链接。会自动去重并保留之前的进度。</p><textarea id="raw" placeholder="粘贴到这里"></textarea><p id="err"></p>
 <div class="row"><button class="grow" onclick="$('input').close()">取消</button><button class="primary grow" id="import">导入</button></div></dialog>
 <dialog id="compose"><div class="row"><h2 class="grow">写主帖</h2><button onclick="this.closest('dialog').close()">关闭</button></div>
@@ -346,7 +346,7 @@ function badge(){
  let f=linked()
  $('badge').textContent=['feed','posts','decision'].map((x,i)=>(f.includes(x)?'✓ ':'○ ')+['评论','主帖','选择'][i]).join('　')
  let cloud=Phone.cloud()
- $('driveHint').textContent=cloud?'已连接 Google Drive · 拾句同步':f.length?'当前使用旧版文件授权。登录后改用新的「拾句同步」文件夹，旧文件保留。':'选择与 Dot 相同的 Google 账号。拾句会在 Google Drive 创建私有的「拾句同步」文件夹，只访问应用创建或获授权的文件。'
+ $('driveHint').textContent=cloud?'已连接 Google Drive · 拾句同步':f.length?'已连接只读文件，可继续选择另一份。':'新版建议先用下方的只读文件连接。Google 登录需为新签名配置授权。'
  $('bind').textContent=cloud?'重新授权':'登录 Google'
  $('bind').className=cloud?'ink':'primary'
  $('badge').hidden=$('refresh').hidden=!f.length

@@ -13,7 +13,7 @@ import java.net.*;
 import java.util.Arrays;
 
 public final class Updates extends FileProvider {
-    static final String URL_APK = "https://github.com/Yaooch/Shiju/releases/latest/download/Shiju.apk";
+    static final String URL_APK = "https://github.com/Yaooch/Shiju/releases/latest/download/Shiju-Next.apk";
     static final int INSTALL_SETTINGS = 41;
     private static File apk(Context c,int version){
         return new File(c.getCacheDir(),"updates/Shiju-"+version+".apk");
@@ -46,7 +46,7 @@ public final class Updates extends FileProvider {
                 h.setRequestProperty("User-Agent","Shiju-Android");
                 int code=h.getResponseCode();
                 if(code!=200){
-                    if(manual)note(m,"GitHub "+code+" · 暂时无法下载更新");
+                    if(manual)note(m,code==404?"暂无新签名版本可下载":"GitHub "+code+" · 暂时无法下载更新");
                     return;
                 }
                 try(InputStream in=h.getInputStream();FileOutputStream out=new FileOutputStream(tmp)){
