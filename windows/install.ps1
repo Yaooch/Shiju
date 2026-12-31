@@ -1,7 +1,7 @@
-# From a private runtime directory containing run.cjs, queue.cjs, worker.js and config.json.
+# From a private runtime directory containing run.cjs, check.cjs, queue.cjs, worker.js and config.json.
 $ErrorActionPreference = 'Stop'
 $name = 'Shiju - Approved replies'
-foreach ($file in 'run.cjs','queue.cjs','worker.js','config.json') {
+foreach ($file in 'run.cjs','check.cjs','queue.cjs','worker.js','config.json') {
     if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $file) -PathType Leaf)) { throw "Missing $file" }
 }
 if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) { throw 'Task already installed' }

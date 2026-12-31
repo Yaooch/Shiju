@@ -25,9 +25,10 @@
 ### Windows 运行
 
 1. 停用旧服务，确保没有尚未回写的发送结果。保留旧状态和配置。使用已登录的 Windows 用户，安装 Node.js 和 Ego Lite，使用中文 Drive 界面，先登录相应的 Drive 和 X。
-2. 在仅当前用户及系统可访问的本地私有目录放入 windows/run.cjs、windows/install.ps1、mac/worker.js 和 mac/queue.cjs（后两份为共用逻辑）。同目录放 config.json，folder、feed、review、receipts 为原目录与 01、04、05 的 Drive ID，account 为不带 @ 的账号。禁止将配置、运行数据和日志放入仓库。
+2. 在仅当前用户及系统可访问的本地私有目录放入 windows/run.cjs、windows/check.cjs、windows/install.ps1、mac/worker.js 和 mac/queue.cjs（后两份为共用逻辑）。同目录放 config.json，folder、feed、review、receipts 为原目录与 01、04、05 的 Drive ID，account 为不带 @ 的账号。禁止将配置、运行数据和日志放入仓库。
 3. 在该目录运行 `node run.cjs probe`。只读自检通过后，在当前用户的 PowerShell 中运行 `.\install.ps1`。任务 Shiju - Approved replies 在登录后及每分钟触发，运行中忽略重叠触发。需保持登录、唤醒和联网。last.log 记录最近一次成功检查，error.log 记录异常。
-4. 保留 mac/run.sh 作为手动部署的备选，切勿同时运行两端或继续运行旧版服务。用 `node tests/queue.cjs` 验证授权限制、去重和间隔。
+4. 等待审核时，Windows 通过 Ego Lite 在已登录的 Drive 域内读取目录网页文本，只比较审核文件的标识、修改时间和大小，不渲染完整目录。开启代发时约每分钟检查，关闭时约每三分钟检查，刚开启后可能稍有延迟。开启和关闭时分别每 10、30 分钟完整复核一次。文件变化、目录格式异常、待处理授权或回执异常时恢复完整核验。idle.json 只记录检查信息，不能授权发送。last.log 中 SHIJU_IDLE_OFF 表示关闭时快速检查，SHIJU_IDLE 表示开启时快速检查，SHIJU_FALLBACK 表示使用完整页面。上次检查仍在有效期内的短暂唤醒不更新 last.log。
+5. 保留 mac/run.sh 作为手动部署的备选，切勿同时运行两端或继续运行旧版服务。用 `node tests/queue.cjs` 和 `node tests/idle.cjs` 验证授权、去重、间隔与空闲检查。
 
 ## 日常使用
 

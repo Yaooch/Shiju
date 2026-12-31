@@ -7,6 +7,11 @@ const mode=process.argv[2]
 if(!['probe','run'].includes(mode))throw Error('Specify probe or run')
 const probe=mode==='probe'
 process.chdir(home)
+const light=fs.existsSync('check.cjs')
+if(!probe&&light&&require('./check.cjs').rest(home,Date.now())){
+ console.log('SHIJU_REST')
+ process.exit(0)
+}
 const ego=path.join(require('node:os').homedir(),'.local','share','ego','active_version_dir','ego-browser.exe')
 function invoke(input){
  const result=spawnSync(ego,['nodejs'],{input,encoding:'utf8',windowsHide:true,timeout:180000})
@@ -16,7 +21,8 @@ function invoke(input){
  }
  return result.stdout
 }
-const source='const home='+JSON.stringify(home)+',probe='+probe+';\n'+fs.readFileSync('worker.js','utf8')
+const source='const home='+JSON.stringify(home)+',probe='+probe+';\n'+
+ (light?"const preflight=require(home+'/check.cjs').check;\n":'')+fs.readFileSync('worker.js','utf8')
 for(let i=0;i<30;i++){
  const log=invoke(source)
  if(!log.includes('SHIJU_DONE'))throw Error('Worker did not finish')

@@ -100,6 +100,8 @@ async function checkTarget(p,w) {
  },{...w,account:config.account})
 }
 async function run(){
+ const gate=!probe&&typeof preflight==='function'?await preflight(home,page,config,db):null
+ if(gate?.skip){console.log(gate.off?'SHIJU_IDLE_OFF':'SHIJU_IDLE');return}
  if(db.mobile)useMobile(db.mobile)
  let q=await read('review')
  if(!db.mobile&&!db.dirty&&!enabled(q)){
@@ -107,7 +109,7 @@ async function run(){
   if(mobile)q=mobile
  }
  if(db.mobile&&(q.source!==config.feed||q.receipts!==config.receipts))throw Error('Mobile pairing changed')
- if(!probe&&!enabled(q)&&!db.dirty){console.log('SHIJU_OFF');return}
+ if(!probe&&!enabled(q)&&!db.dirty){gate?.remember(q,true);console.log('SHIJU_OFF');return}
  const prev=await read('receipts')
  if((q.source&&q.source!==config.feed)||(q.receipts&&q.receipts!==config.receipts)||
     (prev.source&&prev.source!==config.feed))throw Error('File pairing changed')
@@ -137,7 +139,11 @@ async function run(){
  if(db.issue){db.issue=false;db.dirty=true}
  const list=select(db,q,feed.rows,Date.now())
  save()
- if(!list.length){if(db.dirty)await receipt();return}
+ if(!list.length){
+  if(db.dirty)await receipt()
+  else gate?.remember(q,false)
+  return
+ }
  const w=list[0], x=await task.newPage()
  try{
   await visit(x,'https://x.com/'+w.u+'/status/'+w.id)
