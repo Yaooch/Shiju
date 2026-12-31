@@ -132,6 +132,15 @@ public class Main extends Activity {
             return bytes.toString("UTF-8");
         }
     }
+    void reviews(Drive drive){
+        if(!prefs.contains("google"))return;
+        try{
+            JSONObject q=drive.review(null);
+            q.put("source",prefs.getString("feed",""));
+            call("review",q.toString());
+            call("receipts",drive.receipts().toString());
+        }catch(Exception e){call("reviewOffline","");}
+    }
     void refresh(){
         if(busy||signingIn)return;
         busy=true;
@@ -144,6 +153,7 @@ public class Main extends Activity {
                     catch(SecurityException e){throw e;}
                     catch(Exception e){failed+=" "+(f.equals("feed")?"评论":f.equals("posts")?"主帖":"选择");}
                 }
+                reviews(drive);
             }catch(Exception e){failed="授权";}
             String result=failed;
             runOnUiThread(()->{busy=false;call("done",result);});
@@ -163,7 +173,8 @@ public class Main extends Activity {
                     return;
                 }
                 call("login","正在同步评论和主帖…");
-                JSONObject[] data=new Drive(this,r).connect(r);
+                Drive connected=new Drive(this,r);
+                JSONObject[] data=connected.connect(r);
                 runOnUiThread(()->{
                     loginDone("");
                     for(int i=0;i<files.length;i++)call(files[i],data[i].toString());
@@ -231,6 +242,14 @@ public class Main extends Activity {
                 getSystemService(JobScheduler.class).schedule(new JobInfo.Builder(1,new ComponentName(Main.this,Check.class))
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(15*60000L).build());
                 call("tip","已申请系统提醒，时效以 Dot 通知为准");
+            });
+        }
+        @JavascriptInterface public void review(String json){
+            io.execute(()->{
+                try{
+                    JSONObject q=new Drive(Main.this,null).review(new JSONObject(json));
+                    call("reviewSaved",q.put("source",prefs.getString("feed","")).toString());
+                }catch(Exception e){call("reviewError","");}
             });
         }
         @JavascriptInterface public void decide(String json){

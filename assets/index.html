@@ -79,6 +79,14 @@ section{font-size:14px}section button{margin-top:8px}section p{white-space:pre-w
 #lanes [aria-pressed=true] span{background:var(--tint)}
 body:has(#lanes:not([hidden])) #notice{top:123px}
 @media(max-width:360px){.actions button{padding-left:6px;padding-right:6px}.actions button.primary{padding:0 12px}header{gap:5px;padding:0 10px}.title{font-size:19px}}
+#approve{width:auto;padding:0 9px;font-size:13px}
+#count[data-filter]{cursor:pointer;white-space:nowrap}
+#count[data-filter=true]{background:var(--brand);color:white}
+@media(max-width:400px){header{gap:4px;padding:0 9px}#count{font-size:11px;padding:1px 5px}.title svg{margin-right:4px}}
+@media(max-width:350px){header:has(#approve:not([hidden])) .title svg{display:none}}
+#dispatch{margin:12px 0}#dispatchMode{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--sub);border-radius:10px;padding:7px}
+#dispatchHint{font-size:13px;line-height:1.6}
+@media(max-width:390px){.actions button[data-op]{padding:0 6px}.actions button[data-op] svg{display:none}}
 </style></head>
 <body>
 <header><div class="title"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -87,6 +95,7 @@ body:has(#lanes:not([hidden])) #notice{top:123px}
 <path d="M7 15C8.10457 15 9 15.8954 9 17V20C9 21.1046 8.10457 22 7 22H4C2.89543 22 2 21.1046 2 20V17C2 15.8954 2.89543 15 4 15H7Z" fill="#0C79D8"/>
 <path d="M12 12H4.72727C3.22104 12 2 10.779 2 9.27273V4.72727C2 3.22104 3.22104 2 4.72727 2H9.27273C10.779 2 12 3.22104 12 4.72727V12Z" fill="#2E9EFF"/>
 </svg><span id="heading">拾句</span></div><span id="count"></span><div class="grow"></div>
+<button id="approve" class="soft" hidden>全部同意</button>
 <button id="history" aria-label="历史记录"></button><button id="settings" aria-label="同步设置"></button></header>
 <button id="notice" class="primary" hidden></button><div id="pull"></div>
 <div id="lanes" role="group" aria-label="评论分栏" hidden><div>
@@ -99,13 +108,15 @@ body:has(#lanes:not([hidden])) #notice{top:123px}
 <p id="driveHint" role="status" aria-live="polite"></p>
 <button id="bind" class="primary" onclick="Phone.bind()">登录 Google</button>
 <button id="refresh" class="primary" onclick="sync()">立即刷新</button>
+<div id="dispatch" hidden><label>Mac 代发　<select id="dispatchMode"><option value="off">关闭</option><option value="approved">同意后发送</option><option value="auto">同意或满 1 小时发送</option></select></label>
+<p id="dispatchHint" role="status"></p></div>
 <details id="more"><summary>更多选项</summary>
 <button id="reauth" onclick="Phone.bind()">重新授权 Google</button>
 <button onclick="showPaste('')">导入评论</button>
 <button id="alerts" onclick="Phone.notifyPosts()">开启主帖提醒</button>
 <p id="remind">后台提醒可能延迟，打开拾句即可刷新。</p>
 </details>
-<footer><small class="grow">拾句 1.4.6</small><button id="upgrade" onclick="Phone.update()">检查更新</button></footer></dialog>
+<footer><small class="grow">拾句 1.5.0</small><button id="upgrade" onclick="Phone.update()">检查更新</button></footer></dialog>
 <dialog id="input"><h2>导入评论</h2><p>支持拾句链接、评论名单或每行一条 X 原帖链接。会自动去重并保留之前的进度。</p><textarea id="raw" placeholder="粘贴到这里"></textarea><p id="err"></p>
 <div class="row"><button class="grow" onclick="$('input').close()">取消</button><button class="primary grow" id="import">导入</button></div></dialog>
 <dialog id="compose"><div class="row"><h2 class="grow">写主帖</h2><button onclick="this.closest('dialog').close()">关闭</button></div>
@@ -142,11 +153,154 @@ function laneOf(r){
 const strip=$('strip'),thumb=$('thumb'),reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const translate=x=>'translate3d('+x+'px,0,0)'
 const tabPosition=p=>'translateX(calc('+100*p+'% + '+4*p+'px))'
+let companion=null, saving=null, online=false
+const delayedHolds=new Set()
+const remote=()=>!!state.replyMode&&state.replyMode!=='off'
+function controls(){
+ $('dispatch').hidden=!Phone.cloud()||!Phone.review
+ $('dispatchMode').value=state.replyMode||'off'
+ $('dispatchMode').disabled=!!saving||!companion
+ $('dispatchHint').textContent=saving?'正在同步，请稍候…':!online?'尚未连上审核文件，请刷新。未同步的操作无法阻止代发。':
+  state.replyMode==='auto'?'新推荐进入 Mac 队列 1 小时后自动发。编辑会暂停该条。':
+  remote()?'只发送你同意的评论。':'关闭时，全部同意仅整理本机待发列表。'
+}
+function submitReview(items,after,mode){
+ if((!online&&mode!=='off')||!companion)return tip('审核未连接，请刷新。云端任务可能仍在运行')
+ if(saving)return tip('上一项正在同步，请稍后再试')
+ saving={after,items};controls()
+ Phone.review(JSON.stringify({source:companion.source,since:companion.since,items,mode}))
+}
+$('dispatchMode').onchange=e=>{
+ const mode=e.target.value
+ controls()
+ if(mode===state.replyMode)return
+ if(mode==='off')return submitReview({},null,mode)
+ $('prompt').textContent=mode==='auto'?'开启 1 小时自动代发？':'同意后交给 Mac 代发？'
+ $('detail').textContent='切换模式会清空待发授权。Mac 通过 Ego Lite 使用当前配置的 X 账号，每条至少间隔 15 秒。'+(mode==='auto'?'新推荐无人处理满 1 小时将自动公开回复。':'只发送你点过同意的评论。')
+ $('yes').onclick=()=>{$('confirm').close();submitReview({},null,mode)}
+ $('confirm').showModal()
+}
+function applyReview(op,s){
+ if(op==='reviewOffline'||op==='reviewError'){
+  online=false;saving=null;controls()
+  if(remote()||op==='reviewError')tip('同步未确认，请刷新。云端仍可能发送')
+  return
+ }
+ const data=JSON.parse(s),old=anchor()
+ let changed=false
+ if(op==='receipts'){
+  for(let r of state.feed){
+   const item=data.items[r.id]
+   const label=({sent:'已发送',uncertain:'待核实',blocked:'未发送',duplicate:'已有回复'})[item?.state]
+   if(label&&r.status!==label){
+    r.status=label;r.locked=true;delete r.approved;changed=true
+   }
+  }
+  if(data.issue&&remote()&&data.pausedAt===companion?.since)tip('Mac 代发已暂停，请检查 Ego Lite 和登录状态')
+ }else{
+  const before=remote()
+  companion=data;online=true;state.replyMode=data.mode
+  changed=before!==remote()
+  for(let r of state.feed){
+   if(r.locked)continue
+   const a=data.items[r.id]
+   const approved=remote()&&a?.op==='approve'
+   if(r.remoteApproved&&!approved){delete r.remoteApproved;delete r.approved;changed=true}
+   if(approved&&(!r.remoteApproved||!r.approved)){
+    r.approved=r.remoteApproved=true
+    if((r.second?r.alt:r.t)!==a.text){r.t=a.text;r.second=false;r.tEdited=true}
+    changed=true
+   }
+   if(remote()&&a?.op==='skip'&&!r.status){r.status='已跳过';changed=true}
+   if(remote()&&a?.op==='manual'&&!r.status){r.status='已打开';changed=true}
+   if(remote()&&r.approved&&!r.remoteApproved){delete r.approved;changed=true}
+   if(!!r.held!==(a?.op==='hold')){r.held=a?.op==='hold';changed=true}
+  }
+  if(op==='reviewSaved'){
+   let done=saving?.after
+   saving=null
+   if(done)done()
+   else tip(remote()?'已同步到代发队列':'已关闭代发')
+   if(delayedHolds.size){
+    const rows=[...delayedHolds].filter(r=>!r.status)
+    delayedHolds.clear()
+    if(remote()&&rows.length)holdRows(rows)
+   }
+   changed=true
+  }
+ }
+ save();controls()
+ if(changed&&tab==='feed'&&!document.activeElement.matches('textarea')){render();restore(old)}
+}
+function approveRemote(rows){
+ let items={}
+ for(let r of rows)items[r.id]={op:'approve',text:(r.second?r.alt:r.t).trim(),u:r.u}
+ submitReview(items,()=>{
+  approvedOnly=rows.length>1||approvedOnly
+  tip('已同意 '+rows.length+' 条，等待 Mac 发送',()=>holdRows(rows))
+ })
+}
+function holdRows(rows){
+ submitReview(Object.fromEntries(rows.map(r=>[r.id,{op:'hold'}])),()=>tip('已请求暂停，已发出的评论无法撤回'))
+}
+function guardEdit(r){
+ if(!remote()||r.held&&!r.approved||saving?.items[r.id]?.op==='hold')return
+ if(saving)delayedHolds.add(r)
+ else holdRows([r])
+}
+
+let approvedOnly=false
+function pending(which){
+ return state.feed.filter(r=>!r.status&&laneOf(r)===which)
+}
+function eligible(r){
+ return !r.status&&!r.approved&&!!(r.second?r.alt:r.t).trim()&&Date.now()-(r.restored||r.at)<day
+}
+function reviewCount(){
+ const show=tab==='feed'&&!hist, rows=show?pending(lane):[]
+ const n=rows.filter(r=>r.approved).length
+ const c=$('count'), b=$('approve')
+ b.hidden=!show||!rows.length
+ b.disabled=approvedOnly||!rows.some(eligible)
+ b.textContent=b.disabled&&n?'已同意':'全部同意'
+ if(show&&(n||approvedOnly)){
+  c.innerText=approvedOnly?'返回全部':'待发 '+n
+  c.dataset.filter=String(approvedOnly)
+  c.setAttribute('role','button')
+  c.tabIndex=0
+ }else{
+  delete c.dataset.filter
+  c.removeAttribute('role')
+  c.removeAttribute('tabindex')
+ }
+}
+$('count').onclick=()=>{
+ if(!$('count').hasAttribute('data-filter'))return
+ approvedOnly=!approvedOnly;render();scrollTo(0,0)
+}
+$('count').onkeydown=e=>{
+ if(e.key==='Enter'||e.key===' '){e.preventDefault();$('count').click()}
+}
+$('approve').onclick=()=>{
+ if(tab!=='feed'||hist||slide)return
+ const ids=new Set([...list.querySelectorAll('article.comment')].map(a=>a.id))
+ const rows=pending(lane).filter(r=>ids.has('r'+r.id)&&eligible(r))
+ if(!rows.length)return
+ if(remote())return approveRemote(rows)
+ const before=approvedOnly
+ for(const r of rows)r.approved=true
+ approvedOnly=true;save();render();scrollTo(0,0)
+ tip('已同意 '+rows.length+' 条，仍需在 X 发送',()=>{
+  for(const r of rows)if(!r.status&&!r.remoteApproved)delete r.approved
+  approvedOnly=before;save();render()
+ })
+}
 function updateLanes(){
+ reviewCount()
  $('lanes').hidden=tab!=='feed'
  if(tab!=='feed')return
  const counts={friends:0,creators:0}
- for(let r of state.feed)if(!!r.status===hist)counts[laneOf(r)]++
+ for(let r of state.feed)if(!!r.status===hist&&(!approvedOnly||r.approved))counts[laneOf(r)]++
  if(!hist&&!state.lane&&counts.friends+counts.creators){
   lane=counts.friends?'friends':'creators'
   state.lane=lane;save()
@@ -273,7 +427,7 @@ function tip(msg,undo){
 }
 // Legacy rows have no edit flag. Only migrate exact, known previous suggestions.
 function refreshDraft(row,key,value,previous){
- if(row.status||row[key+'Edited']||row[key]===value||!value||value.length>5000)return
+ if(row.status||row.approved||row[key+'Edited']||row[key]===value||!value||value.length>5000)return
  let known=row[key+'Synced']===true||Array.isArray(previous)&&previous.includes(row[key])
  if(!known)return
  row[key]=value
@@ -333,15 +487,18 @@ function card(r){
  const m=r.m,status=r.status,verified=m.blue===true,photo=/^https:\/\/pbs\.twimg\.com\/profile_images\/[\w.\/-]+$/.test(m.avatar)
  let stats=[['likes','赞'],['replies','回复'],['views','浏览']].filter(([k])=>Number.isInteger(m[k])).map(([k,v])=>m[k]+' '+v).join(' · ')
  return '<article class="comment" id="r'+r.id+'"><div class="meta"><div class="face">'+r.u[0].toUpperCase()+(photo?'<img alt="" referrerpolicy="no-referrer" onerror="this.remove()" src="'+esc(m.avatar)+'">':'')+'</div>'+
- '<div class="grow"><div class="name">@'+r.u+(verified?' <span class="ink">✓</span>':'')+'</div><small>'+age(r)+(stats?' · '+stats:'')+'</small></div>'+
+ '<div class="grow"><div class="name">@'+r.u+(r.approved&&!status?' <span class="ink">· 待发</span>':remote()&&r.held&&!status?' <span class="ink">· 暂停</span>':'')+(verified?' <span class="ink">✓</span>':'')+'</div><small>'+age(r)+(stats?' · '+stats:'')+'</small></div>'+
  '<button data-op="view" class="dim">原帖 '+icon('out',16)+'</button></div><div class="body">'+esc(r.b||'点右上角查看原帖')+'</div>'+
- '<textarea rows="1" maxlength="5000" aria-label="评论草稿" placeholder="写一句评论…" '+(status?'readonly':'')+'>'+esc(r.second?r.alt:r.t)+'</textarea>'+
- '<div class="actions">'+(status?'<span class="dim grow">'+status+'</span><button data-op="restore" class="soft">恢复</button>':
+ '<textarea rows="1" maxlength="5000" aria-label="评论草稿" placeholder="写一句评论…" '+(status||remote()&&r.approved?'readonly':'')+'>'+esc(r.second?r.alt:r.t)+'</textarea>'+
+ '<div class="actions">'+(status?'<span class="dim grow">'+esc(status)+'</span>'+(r.locked?'':'<button data-op="restore" class="soft">恢复</button>'):
+ remote()&&r.approved?'<span class="dim grow">已交给 Mac</span><button class="soft" data-op="hold">暂停代发</button>':
  '<button class="dim" data-op="skip">'+icon('skip',16)+'跳过</button><span class="grow"></span>'+
  (r.alt||r.dual?'<button class="ink" data-op="swap">'+icon('sync',17)+'换一句</button>':'')+
+ (remote()?'<button class="soft" data-op="agree">同意</button>':'')+
  '<button class="primary" data-op="reply">'+icon('send',17)+'评论</button>')+'</div></article>'
 }
 function empty(which=lane){
+ if(approvedOnly)return '<div class="empty"><h2>本栏暂无待发评论</h2><button class="soft" onclick="document.getElementById(&quot;count&quot;).click()">返回全部</button></div>'
  let needs=!linked().includes(tab==='feed'?'feed':'posts')
  let title=hist?'暂无记录':needs?'接收 Dot 的'+(tab==='feed'?'评论':'主帖'):(tab==='feed'?(which==='friends'?'暂无蓝V交友帖':'暂无大V新帖'):'还没有新候选')
  return '<div class="empty"><svg width="144" height="105" viewBox="0 0 144 105"><g fill="var(--tint)"><rect x="21" y="24" width="96" height="62" rx="15" transform="rotate(-12 69 55)"/><circle cx="12" cy="77" r="3"/><circle cx="133" cy="35" r="4"/></g><g transform="rotate(6 75 54)"><path d="M45 22h62q14 0 14 14v29q0 14-14 14H70L53 93V79h-8q-14 0-14-14V36q0-14 14-14" fill="var(--paper)" stroke="var(--blue)" stroke-width="2.6"/><path d="M49 44h53M49 58h34" stroke="var(--blue)" stroke-width="4" stroke-linecap="round"/></g></svg>'+
@@ -352,7 +509,7 @@ function mark(r,s){
  if(node&&list.contains(node)&&tab==='feed'&&list.querySelectorAll('article').length>1){
   let before=node.getBoundingClientRect(),next=node.nextElementSibling
   node.remove()
-  $('count').textContent=list.querySelectorAll('article').length+(hist?' 条':' 待处理')
+  setCount(list.querySelectorAll('article').length)
   if(before.top<topEdge()&&next)scrollBy(0,next.getBoundingClientRect().top-topEdge())
  }else render()
  tip(s==='已打开'?'已打开 · 发送以 X 为准':s||'已恢复',s?()=>{r.status='';save();render();if(key()===origin)scrollTo(0,y)}:null)
@@ -361,7 +518,7 @@ function rowFor(el){return state.feed.find(r=>'r'+r.id===el.closest('article').i
 strip.oninput=e=>{
  if(!list.contains(e.target))return
  let t=e.target;fit(t)
- if(tab==='feed'){let r=rowFor(t),key=r.second?'alt':'t';r[key]=t.value;r[key+'Edited']=true}
+ if(tab==='feed'){let r=rowFor(t),key=r.second?'alt':'t';r[key]=t.value;r[key+'Edited']=true;guardEdit(r);reviewCount()}
  else state.edits[current().id+'-'+t.dataset.i]=t.value
  save()
 }
@@ -371,11 +528,25 @@ strip.onclick=e=>{
  if(tab==='posts')return postAction(b)
  if(!b.closest('article'))return
  let r=rowFor(b),t=b.closest('article').querySelector('textarea')
+ if(r.locked&&b.dataset.op!=='view')return
+ if(remote()&&!r.locked){
+  const update=(op,after)=>submitReview({[r.id]:{op}},after)
+  switch(b.dataset.op){
+   case 'agree':if(eligible(r))approveRemote([r]);else t.focus();return
+   case 'hold':holdRows([r]);return
+   case 'skip':return update('skip',()=>tip('已同步跳过',()=>update('hold',()=>{r.status='';tip('已恢复，自动发送已暂停')})))
+   case 'restore':return update('hold',()=>{r.status='';r.restored=Date.now();tip('已恢复，自动发送已暂停')})
+   case 'swap':guardEdit(r);break
+   case 'reply':
+    if(!t.value.trim())return t.focus()
+    return update('manual',()=>Phone.open('https://x.com/intent/tweet?in_reply_to='+r.id+'&text='+encodeURIComponent(t.value)))
+  }
+ }
  switch(b.dataset.op){
  case 'view':Phone.open('https://x.com/'+r.u+'/status/'+r.id);break
  case 'skip':mark(r,'已跳过');break
- case 'restore':r.restored=Date.now();mark(r,'');break
- case 'swap':r.dual=true;r.second=!r.second;t.value=r.second?r.alt:r.t;save();fit(t);break
+ case 'restore':delete r.approved;r.restored=Date.now();mark(r,'');break
+ case 'swap':r.dual=true;r.second=!r.second;t.value=r.second?r.alt:r.t;save();fit(t);reviewCount();break
  case 'reply':if(!t.value.trim())return t.focus()
  Phone.open('https://x.com/intent/tweet?in_reply_to='+r.id+'&text='+encodeURIComponent(t.value));break
  }
@@ -392,7 +563,7 @@ function clock(){
  let n=Math.max(0,Math.ceil((r.until-Date.now())/1000))
  $('remaining').textContent=n?'剩余 '+Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):'已截止 · 等待同步结果'
  list.querySelectorAll('[data-choice]').forEach(b=>b.disabled=!n||writing||sending)
- if(!n&&$('confirm').open)$('confirm').close()
+ if(!n&&!$('setup').open&&$('confirm').open)$('confirm').close()
 }
 function result(h){
  let status=({sent:'已发布到 X',sending:'Buffer 发布中',scheduled:'Buffer 已接收',error:'发布失败',needs_approval:'等待审批',draft:'已存为草稿'})[h.status]||'结果待核实'
@@ -462,13 +633,16 @@ $('publish').onclick=()=>{
  if(!text)return $('mine').focus()
  publish(text,null,0)
 }
-function laneRows(which){return state.feed.filter(r=>!!r.status===hist&&laneOf(r)===which)}
+function laneRows(which){return state.feed.filter(r=>!!r.status===hist&&laneOf(r)===which&&(!approvedOnly||r.approved))}
 function feedHTML(rows,which){return rows.map(card).join('')||empty(which)}
 function fitFields(root){
  const fields=[...root.querySelectorAll('textarea')]
  fields.map(t=>t.scrollHeight).forEach((h,i)=>fields[i].style.height=h+1+'px')
 }
-function setCount(n){$('count').textContent=n?n+(hist?' 条':' 待处理'):''}
+function setCount(n){
+ $('count').textContent=n?n+(hist?' 条':' 待处理'):''
+ reviewCount()
+}
 function render(){
  resetNeighbor()
  prune()
@@ -483,20 +657,21 @@ function render(){
  clock()
 }
 function go(to,h=false,target){
- positions[key()]=scrollY;tab=to;hist=h
+ positions[key()]=scrollY;approvedOnly=false;tab=to;hist=h
  if(target){state.lane=lane=target;save()}
  render();scrollTo(0,positions[key()]||0)
  $('notice').hidden=true;added=0
 }
 function back(){
  let d=document.querySelector('dialog[open]')
- if(d)d.close();else if(hist)go(tab);else if(tab==='posts')go('feed');else return false
+ if(d)d.close();else if(approvedOnly)$('count').click();else if(hist)go(tab);else if(tab==='posts')go('feed');else return false
  return true
 }
 $('feedTab').onclick=()=>go('feed');$('postTab').onclick=()=>go('posts')
 $('history').onclick=()=>go(tab,!hist)
 let loginMessage=''
 function badge(){
+ controls()
  let f=linked()
  let cloud=Phone.cloud()
  $('driveHint').textContent=loginMessage||(cloud?'已连接 Google Drive，打开拾句时自动同步。':'选择保存拾句内容的 Google 账号，自动同步评论和主帖。')
@@ -531,6 +706,7 @@ function sync(){
 }
 $('notice').onclick=()=>{go('feed');scrollTo(0,0)}
 function receive(op,s){
+ if(['reviewOffline','reviewError','reviewSaved','review','receipts'].includes(op))return applyReview(op,s)
  try{
   if(op==='publishing'){
    let next=JSON.parse(Phone.publishing()),h=next.history[next.history.length-1]
@@ -562,7 +738,7 @@ function receive(op,s){
   if(op==='tip')return tip(s)
   if(op==='opened'){
    let m=s.match(/in_reply_to=(\d+)/),r=m&&state.feed.find(x=>x.id===m[1])
-   if(r)mark(r,'已打开')
+   if(r&&!r.locked&&!r.status)mark(r,'已打开')
    return
   }
   if(op==='error'){writing=false;clock();return tip(s)}

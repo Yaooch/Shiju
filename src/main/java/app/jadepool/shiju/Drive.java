@@ -93,6 +93,62 @@ final class Drive implements Posting.Cloud {
         edit.apply();
         return content;
     }
+    // Optional companion files. Never reuse a different account's cached IDs.
+    private String companion(String name)throws Exception{
+        String feed=prefs.getString("feed","");
+        if(token==null||feed.isEmpty())throw new IOException();
+        String key="reply."+name+"."+feed;
+        String id=prefs.getString(key,null);
+        if(id==null){
+            String folder=find(FOLDER,"root",true);
+            if(!feed.equals(find(NAMES[0],folder,false)))throw new IOException();
+            id=find(name,folder,false);
+            prefs.edit().putString(key,id).apply();
+        }
+        return id;
+    }
+    JSONObject review(JSONObject changes)throws Exception{
+        String id=companion("04-评论审核.txt");
+        JSONObject q=fetch(id);
+        if(!"review".equals(q.getString("type")))throw new IOException();
+        JSONObject items=q.getJSONObject("items");
+        if(changes==null)return q;
+        long now=System.currentTimeMillis();
+        if(!prefs.getString("feed","").equals(changes.getString("source")))throw new IOException();
+        if(changes.has("mode")){
+            String mode=changes.getString("mode");
+            if(!mode.equals("off")&&!mode.equals("approved")&&!mode.equals("auto"))throw new IOException();
+            q.put("mode",mode).put("since",now);
+            items=new JSONObject();
+            q.put("items",items);
+        }else if("off".equals(q.getString("mode"))||q.optLong("since")!=changes.getLong("since"))throw new IOException();
+        JSONArray keys=items.names();
+        if(keys!=null)for(int i=0;i<keys.length();i++){
+            String k=keys.getString(i);
+            if(items.getJSONObject(k).optLong("at")<now-2*86400000L)items.remove(k);
+        }
+        JSONObject updates=changes.getJSONObject("items");
+        keys=updates.names();
+        if(keys!=null)for(int i=0;i<keys.length();i++){
+            String k=keys.getString(i);
+            JSONObject item=updates.getJSONObject(k);
+            if(!k.matches("[0-9]{10,20}")||!item.getString("op").matches("approve|hold|skip|manual")
+                ||item.optString("text").length()>5000)throw new IOException();
+            items.put(k,item.put("at",now));
+        }
+        String rev=java.util.UUID.randomUUID().toString();
+        q.put("rev",rev);
+        if(q.toString().getBytes("UTF-8").length>1500000)throw new IOException();
+        request("upload/drive/v3/files/"+Uri.encode(id)+"?uploadType=media","PATCH","text/plain; charset=UTF-8",q.toString());
+        JSONObject saved=fetch(id);
+        if(!rev.equals(saved.optString("rev")))throw new IOException();
+        return saved;
+    }
+    JSONObject receipts()throws Exception{
+        JSONObject r=fetch(companion("05-评论回执.txt"));
+        if(!"receipts".equals(r.getString("type")))throw new IOException();
+        return r;
+    }
     private JSONObject fetch(String id)throws Exception{
         return request("drive/v3/files/"+Uri.encode(id)+"?alt=media","GET",null,null);
     }

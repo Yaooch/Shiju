@@ -163,6 +163,7 @@ with sync_playwright() as api:
   assert ev("!slide")
  ev("document.activeElement.blur()")
  drag(285,220,-150,14)
+ p.wait_for_timeout(70)
  assert ev("lane==='friends' && slide.offset<-120 && thumb.getBoundingClientRect().left>55")
  assert ev("document.querySelector('.neighbor .name').textContent.includes('sample_01')")
  lift(True);settled()
@@ -292,6 +293,71 @@ with sync_playwright() as api:
  ev('scrollTo(0,0)')
  p.locator('#list article textarea').first.tap()
  assert ev("document.activeElement===list.querySelector('textarea')")
+ # Local approval never opens a URL, including after a sync or a restart.
+ ev('localStorage.clear()');p.reload();ev("Phone.links='feed posts decision'")
+ batch=[[str(2010000000000000000+i),'sample'+str(i),'测试摘要','短评'+str(i),'备用',{'lane':'friends' if i<5 else 'creators','at':now}] for i in range(6)]
+ recv('feed',{'rows':batch})
+ assert ev('lane')=='friends'
+ click('#list [data-op=skip]')
+ p.locator('#list textarea').first.fill(' ')
+ p.locator('#list textarea').nth(1).fill('我手改的')
+ click('#approve')
+ assert ev('approvedOnly && !urls.length && !requests.length')
+ assert p.locator('#list article').count()==3
+ assert ev("state.feed.filter(r=>r.approved).every(r=>r.m.lane==='friends')")
+ click('#toast')
+ assert ev('!approvedOnly && !state.feed.some(r=>r.approved)')
+ click('#approve')
+ recv('feed',{'rows':[[*batch[3][:3],'新版','',batch[3][5]],['2100000000000000101','new_user','新的一条','新草稿','',batch[2][5]]]})
+ assert p.locator('#list article').count()==3
+ assert ev("state.feed.find(r=>r.u==='sample3').t")==batch[3][3]
+ assert ev("!state.feed[0].approved && !urls.length && !requests.length")
+ assert ev("document.documentElement.scrollWidth<=innerWidth")
+ p.reload()
+ assert ev("!approvedOnly && !urls.length && !requests.length")
+ click('#count')
+ assert p.locator('#list textarea').first.input_value()=='我手改的'
+ click('#list [data-op=reply]')
+ assert ev("urls.length===1 && new URL(urls[0]).searchParams.get('text')==='我手改的'")
+ assert p.locator('#list article').count()==2
+ click('#count')
+ assert p.locator('#list article').count()==4
+ click('#history')
+ assert p.locator('#approve').is_hidden()
+ assert ev('!requests.length && urls.length===1')
+ print('PASS: per-lane review, blank/skip exclusions, undo, persistence, sync, edits and manual URL')
  assert not errors,errors
  print('PASS: drag, cancel, reverse, scroll restoration, compact comments, simplified settings, touch navigation, comment lanes, direct publishing, status and draft handling, 100 replies, Google login UI, update button, comment file, import, duplicate filtering, edit, swap, URL, undo, skip, restore, scroll, persistence, selection, cancel, cutoff, narrow screen')
+ ev("localStorage.clear()");p.reload()
+ ev("""Phone.links='feed posts decision';window.reviewDoc={source:'demo',type:'review',mode:'off',items:{}};
+ Phone.review=s=>{
+  let d=JSON.parse(s)
+  if(d.mode){reviewDoc.mode=d.mode;reviewDoc.items={};reviewDoc.since=Date.now()}
+  Object.assign(reviewDoc.items,d.items)
+  receive('reviewSaved',JSON.stringify(reviewDoc))
+ };receive('review',JSON.stringify(reviewDoc))""")
+ recv('feed',{'rows':batch})
+ click('#settings')
+ p.select_option('#dispatchMode','auto')
+ click('#yes')
+ assert ev("remote() && state.replyMode==='auto'")
+ click('#setup button')
+ click('#list [data-op=skip]')
+ assert ev('Object.values(reviewDoc.items)[0].op==="skip"')
+ p.locator('#list textarea').first.fill('编辑后发送')
+ assert ev("Object.values(reviewDoc.items).some(x=>x.op==='hold')")
+ click('#list [data-op=agree]')
+ assert ev("Object.values(reviewDoc.items).some(x=>x.text==='编辑后发送')")
+ click('#approve')
+ assert ev("Object.values(reviewDoc.items).filter(x=>x.op==='approve').length===4&&!urls.length")
+ click('#toast')
+ assert ev("Object.values(reviewDoc.items).filter(x=>x.op==='approve').length===1")
+ click('#count')
+ click('#list [data-op=reply]')
+ assert ev("urls.length===1&&Object.values(reviewDoc.items).some(x=>x.op==='manual')")
+ recv('receipts',{'type':'receipts','items':{batch[1][0]:{'state':'sent'},batch[3][0]:{'state':'uncertain'}}})
+ click('#history')
+ assert '已发送' in p.locator('#list').inner_text() and '待核实' in p.locator('#list').inner_text()
+ assert not errors,errors
+ print('PASS: opt in, hold, approve one/lane, cancel, skip, manual and receipt states')
  b.close()
