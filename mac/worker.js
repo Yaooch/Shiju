@@ -1,7 +1,7 @@
 // Executed by Ego Lite. The launcher supplies a private directory and read-only probe flag.
 const fs=require('fs')
 const config=JSON.parse(fs.readFileSync(home+'/config.json','utf8'))
-const {select}=require(home+'/queue.cjs')
+const {select,enabled}=require(home+'/queue.cjs')
 const name='拾句 · 评论同步'
 const existing=(await listTaskSpaces()).find(s=>s.name===name)
 if(existing&&existing.ownership!=='agent') throw Error('Task space in use')
@@ -13,9 +13,14 @@ function save(){
  fs.writeFileSync(path+'.tmp',JSON.stringify(db),{mode:0o600})
  fs.renameSync(path+'.tmp',path)
 }
+async function visit(p,url){
+ try{await p.goto(url)}catch(e){
+  if(e.name!=='PageNavigationTimeoutError'||!await p.evaluate(u=>location.origin+location.pathname===u,url.split('?')[0]))throw e
+ }
+}
 async function read(type,p=page){
  const url='https://drive.google.com/file/d/'+config[type]+'/view'
- await p.goto(url+'?ts='+Date.now())
+ await visit(p,url+'?ts='+Date.now())
  await p.waitForSelector('pre',{timeout:12000})
  const value=await p.evaluate(()=>JSON.parse(document.querySelector('pre').textContent))
  if(value.type!==type)throw Error('Unexpected Drive file')
@@ -29,7 +34,7 @@ function useMobile(pair){
  config.receipts=pair.receipts
 }
 async function discoverMobile(){
- await page.goto('https://drive.google.com/drive/folders/'+config.folder)
+ await visit(page,'https://drive.google.com/drive/folders/'+config.folder)
  await page.waitForSelector('tr[data-id="'+config.feed+'"]')
  const rows=await page.evaluate(()=>[...document.querySelectorAll('tr[data-id]')].map(r=>
    [r.dataset.id,r.innerText.split('\n')[0].trim()]))
@@ -50,7 +55,7 @@ async function receipt(){
  const checked=Date.now()
  db.pending=checked;save()
  fs.writeFileSync(output,JSON.stringify({type:'receipts',source:config.feed,items:db.items,checked,issue:db.issue,pausedAt:db.pausedAt}),{mode:0o600})
- await page.goto('https://drive.google.com/drive/folders/'+cfg.folder)
+ await visit(page,'https://drive.google.com/drive/folders/'+cfg.folder)
  const row='tr[data-id="'+cfg.receipts+'"]'
  await page.waitForSelector(row)
  await page.hover(row)
@@ -97,13 +102,15 @@ async function checkTarget(p,w) {
 async function run(){
  if(db.mobile)useMobile(db.mobile)
  let q=await read('review')
- if(!db.mobile&&!db.dirty&&q.mode==='off'){
+ if(!db.mobile&&!db.dirty&&!enabled(q)){
   const mobile=await discoverMobile()
   if(mobile)q=mobile
  }
  if(db.mobile&&(q.source!==config.feed||q.receipts!==config.receipts))throw Error('Mobile pairing changed')
- if(!probe&&q.mode==='off'&&!db.dirty){console.log('SHIJU_OFF');return}
+ if(!probe&&!enabled(q)&&!db.dirty){console.log('SHIJU_OFF');return}
  const prev=await read('receipts')
+ if((q.source&&q.source!==config.feed)||(q.receipts&&q.receipts!==config.receipts)||
+    (prev.source&&prev.source!==config.feed))throw Error('File pairing changed')
  if(!prev.items||!q.items)throw Error('Invalid queue')
  if(!probe&&db.dirty&&db.pending){
   if(prev.checked===db.pending){
@@ -115,9 +122,10 @@ async function run(){
  const feed=await read('feed')
  if(!Array.isArray(feed.rows)||feed.rows.length>800)throw Error('Invalid feed')
  if(probe){
+  console.log('DRIVE_OK',enabled(q)?'manual':'off',feed.rows.length)
   const r=feed.rows.find(a=>/^\w{1,15}$/.test(a[1])&&/^\d{10,20}$/.test(a[0]))
   if(!r)throw Error('No source for read-only check')
-  await page.goto('https://x.com/'+r[1]+'/status/'+r[0])
+  await visit(page,'https://x.com/'+r[1]+'/status/'+r[0])
   await page.waitForSelector('[data-testid=tweetTextarea_0]')
   console.log('READ_ONLY',q.mode,feed.rows.length,await checkTarget(page,{id:r[0],u:r[1]}))
   return
@@ -125,14 +133,14 @@ async function run(){
  db.items={...prev.items,...db.items}
  for(const [id,a] of Object.entries(db.items))if(a.at<Date.now()-7*86400000)delete db.items[id]
  if(db.dirty){await receipt();return}
- if(q.mode==='off'||db.issue&&q.since===db.pausedAt)return
+ if(!enabled(q)||db.issue&&q.since===db.pausedAt)return
  if(db.issue){db.issue=false;db.dirty=true}
  const list=select(db,q,feed.rows,Date.now())
  save()
  if(!list.length){if(db.dirty)await receipt();return}
  const w=list[0], x=await task.newPage()
  try{
-  await x.goto('https://x.com/'+w.u+'/status/'+w.id)
+  await visit(x,'https://x.com/'+w.u+'/status/'+w.id)
   await x.waitForSelector('[data-testid=tweetTextarea_0]',{timeout:9000}).catch(()=>{})
   const result=await checkTarget(x,w)
   if(result==='stop')throw Error('Check account')
@@ -145,7 +153,8 @@ async function run(){
   // Allow recent skips and edits time to propagate before the final check.
   await new Promise(resolve=>setTimeout(resolve,3500))
   const latest=await read('review')
-  if(latest.since!==q.since||latest.mode!==q.mode||latest.rev!==q.rev)return
+  if(latest.since!==q.since||latest.mode!==q.mode||latest.rev!==q.rev||
+     !select(db,latest,feed.rows,Date.now()).some(a=>a.id===w.id&&a.u===w.u&&a.text===w.text&&a.at===w.at))return
   if((await checkTarget(x,w))!=='ready'||!await x.evaluate(t=>document.querySelector('[data-testid=tweetTextarea_0]').innerText.trim()===t,w.text))throw Error('Target changed')
   if(Date.now()-(db.last||0)<15000)return
   // Reserve durably before the irreversible click. A lost response must never trigger a retry.

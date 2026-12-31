@@ -113,11 +113,10 @@ body:has(#lanes:not([hidden])) #notice{top:123px}
 <p id="driveHint" role="status" aria-live="polite"></p>
 <button id="bind" class="primary" onclick="Phone.bind()">登录 Google</button>
 <button id="refresh" class="primary" onclick="sync()">立即刷新</button>
-<div id="dispatch" hidden><strong>Mac 代发</strong>
-<div id="dispatchMode" role="group" aria-label="Mac 代发">
+<div id="dispatch" hidden><strong>电脑代发</strong>
+<div id="dispatchMode" role="group" aria-label="电脑代发">
 <button data-mode="off">关闭</button>
-<button data-mode="approved">同意后发送</button>
-<button data-mode="auto">同意或满 1 小时发送</button></div>
+<button data-mode="approved">同意后发送</button></div>
 <p id="dispatchHint" role="status"></p></div>
 <details id="more"><summary>更多选项</summary>
 <button id="reauth" onclick="Phone.bind()">重新授权 Google</button>
@@ -125,7 +124,7 @@ body:has(#lanes:not([hidden])) #notice{top:123px}
 <button id="alerts" onclick="Phone.notifyPosts()">开启主帖提醒</button>
 <p id="remind">后台提醒可能延迟，打开拾句即可刷新。</p>
 </details>
-<footer><small class="grow">拾句 1.5.1</small><button id="upgrade" onclick="Phone.update()">检查更新</button></footer></dialog>
+<footer><small class="grow">拾句 1.6.0</small><button id="upgrade" onclick="Phone.update()">检查更新</button></footer></dialog>
 <dialog id="input"><h2>导入评论</h2><p>支持拾句链接、评论名单或每行一条 X 原帖链接。会自动去重并保留之前的进度。</p><textarea id="raw" placeholder="粘贴到这里"></textarea><p id="err"></p>
 <div class="row"><button class="grow" onclick="$('input').close()">取消</button><button class="primary grow" id="import">导入</button></div></dialog>
 <dialog id="compose"><div class="row"><h2 class="grow">写主帖</h2><button onclick="this.closest('dialog').close()">关闭</button></div>
@@ -164,7 +163,8 @@ const translate=x=>'translate3d('+x+'px,0,0)'
 const tabPosition=p=>'translateX(calc('+100*p+'% + '+4*p+'px))'
 let companion=null, saving=null, online=false, reviewMessage=''
 const delayedHolds=new Set()
-const remote=()=>!!state.replyMode&&state.replyMode!=='off'
+if(state.replyMode!=='approved'||state.reviewPolicy!=='tap-v1')state.replyMode='off'
+const remote=()=>state.replyMode==='approved'
 function controls(){
  $('dispatch').hidden=!Phone.cloud()||!Phone.review
  for(const button of $('dispatchMode').children){
@@ -172,8 +172,7 @@ function controls(){
   button.setAttribute('aria-pressed',String(!!companion&&button.dataset.mode===state.replyMode))
  }
  $('dispatchHint').textContent=saving?'正在连接并保存，请稍候…':reviewMessage||(!online?'可直接选模式，确认后连接审核文件。':
-  state.replyMode==='auto'?'新推荐进入 Mac 队列 1 小时后自动发。编辑会暂停该条。':
-  remote()?'只发送你同意的评论。':'关闭时，全部同意仅整理本机待发列表。')
+  remote()?'点「同意」才会公开回复。未处理的评论不会发送。':'关闭时，全部同意仅整理本机待发列表。')
 }
 function submitReview(items,after,mode){
  if(!mode&&(!online||!companion))return tip('审核未连接，请刷新。云端任务可能仍在运行')
@@ -187,8 +186,8 @@ $('dispatchMode').onclick=e=>{
  const mode=e.target.closest('button')?.dataset.mode
  if(!mode||saving||online&&mode===state.replyMode)return
  if(mode==='off')return submitReview({},null,mode)
- $('prompt').textContent=mode==='auto'?'开启 1 小时自动代发？':'同意后交给 Mac 代发？'
- $('detail').textContent='首次连接时，拾句会按需在私有同步目录创建审核和回执文件。切换模式会清空待发授权。Mac 通过 Ego Lite 使用当前配置的 X 账号，每条至少间隔 15 秒。'+(mode==='auto'?'新推荐无人处理满 1 小时将自动公开回复。':'只发送你点过同意的评论。')
+ $('prompt').textContent='开启电脑代发？'
+ $('detail').textContent='点「同意」后，电脑会用已配置的 X 账号公开回复。未处理的评论不会发送。首次连接会按需创建审核和回执文件，切换模式会清空待发授权。'
  $('yes').onclick=()=>{$('confirm').close();submitReview({},null,mode)}
  $('confirm').showModal()
 }
@@ -213,15 +212,19 @@ function applyReview(op,s){
     r.status=label;r.locked=true;delete r.approved;changed=true
    }
   }
-  if(data.issue&&remote()&&data.pausedAt===companion?.since)tip('Mac 代发已暂停，请检查 Ego Lite 和登录状态')
+  if(data.issue&&remote()&&data.pausedAt===companion?.since)tip('电脑代发已暂停，请检查 Ego Lite 和登录状态')
  }else{
   const before=remote()
-  companion=data;online=true;reviewMessage='';state.replyMode=data.mode
+  const legacy=data.mode!=='off'&&(data.mode!=='approved'||data.policy!=='tap-v1')
+  companion=data;online=true
+  reviewMessage=legacy?'旧版授权已失效。请重新选择「同意后发送」。':''
+  state.replyMode=legacy?'off':data.mode
+  state.reviewPolicy=data.policy
   changed=before!==remote()
   for(let r of state.feed){
    if(r.locked)continue
    const a=data.items[r.id]
-   const approved=remote()&&a?.op==='approve'
+   const approved=remote()&&a?.op==='approve'&&a.tap===true&&a.u===r.u&&a.at>=data.since
    if(r.remoteApproved&&!approved){delete r.remoteApproved;delete r.approved;changed=true}
    if(approved&&(!r.remoteApproved||!r.approved)){
     r.approved=r.remoteApproved=true
@@ -251,10 +254,10 @@ function applyReview(op,s){
 }
 function approveRemote(rows){
  let items={}
- for(let r of rows)items[r.id]={op:'approve',text:(r.second?r.alt:r.t).trim(),u:r.u}
+ for(let r of rows)items[r.id]={op:'approve',tap:true,text:(r.second?r.alt:r.t).trim(),u:r.u}
  submitReview(items,()=>{
   approvedOnly=rows.length>1||approvedOnly
-  tip('已同意 '+rows.length+' 条，等待 Mac 发送',()=>holdRows(rows))
+  tip('已同意 '+rows.length+' 条，等待电脑发送',()=>holdRows(rows))
  })
 }
 function holdRows(rows){
@@ -303,7 +306,17 @@ $('approve').onclick=()=>{
  const ids=new Set([...list.querySelectorAll('article.comment')].map(a=>a.id))
  const rows=pending(lane).filter(r=>ids.has('r'+r.id)&&eligible(r))
  if(!rows.length)return
- if(remote())return approveRemote(rows)
+ if(remote()){
+  const since=companion?.since, drafts=rows.map(r=>r.second?r.alt:r.t)
+  $('prompt').textContent='同意发送这 '+rows.length+' 条评论？'
+  $('detail').textContent='包含当前栏屏幕下方的待处理评论。确认后，电脑会逐条公开回复。'
+  $('yes').onclick=()=>{
+   $('confirm').close()
+   if(!remote()||since!==companion?.since||rows.some((r,i)=>!state.feed.includes(r)||!eligible(r)||drafts[i]!== (r.second?r.alt:r.t)))return tip('列表已更新，请重新确认')
+   approveRemote(rows)
+  }
+  $('confirm').showModal();return
+ }
  const before=approvedOnly
  for(const r of rows)r.approved=true
  approvedOnly=true;save();render();scrollTo(0,0)
@@ -508,7 +521,7 @@ function card(r){
  '<button data-op="view" class="dim">原帖 '+icon('out',16)+'</button></div><div class="body">'+esc(r.b||'点右上角查看原帖')+'</div>'+
  '<textarea rows="1" maxlength="5000" aria-label="评论草稿" placeholder="写一句评论…" '+(status||remote()&&r.approved?'readonly':'')+'>'+esc(r.second?r.alt:r.t)+'</textarea>'+
  '<div class="actions">'+(status?'<span class="dim grow">'+esc(status)+'</span>'+(r.locked?'':'<button data-op="restore" class="soft">恢复</button>'):
- remote()&&r.approved?'<span class="dim grow">已交给 Mac</span><button class="soft" data-op="hold">暂停代发</button>':
+ remote()&&r.approved?'<span class="dim grow">已交给电脑</span><button class="soft" data-op="hold">暂停代发</button>':
  '<button class="dim" data-op="skip">'+icon('skip',16)+'跳过</button><span class="grow"></span>'+
  (r.alt||r.dual?'<button class="ink" data-op="swap">'+icon('sync',17)+'换一句</button>':'')+
  (remote()?'<button class="soft" data-op="agree">同意</button>':'')+

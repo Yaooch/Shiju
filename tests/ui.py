@@ -332,15 +332,21 @@ with sync_playwright() as api:
  ev("""Phone.links='feed posts decision';window.reviewDoc={source:'demo',type:'review',mode:'off',items:{}};
  Phone.review=s=>{
   let d=JSON.parse(s)
-  if(d.mode){reviewDoc.mode=d.mode;reviewDoc.items={};reviewDoc.since=Date.now()}
+  if(d.mode){reviewDoc.policy='tap-v1';reviewDoc.mode=d.mode;reviewDoc.items={};reviewDoc.since=Date.now()}
+  for(const item of Object.values(d.items))item.at=Date.now()
   Object.assign(reviewDoc.items,d.items)
   receive('reviewSaved',JSON.stringify(reviewDoc))
  };receive('review',JSON.stringify(reviewDoc))""")
  recv('feed',{'rows':batch})
  click('#settings')
- click('#dispatchMode [data-mode=auto]')
+ assert p.locator('[data-mode=auto]').count()==0
+ recv('review',{'source':'demo','mode':'auto','items':{batch[0][0]:{'op':'approve'}}})
+ assert ev("!remote() && !state.feed.some(r=>r.remoteApproved)")
+ recv('review',{'source':'demo','mode':'approved','items':{}})
+ assert ev("!remote()")
+ click('#dispatchMode [data-mode=approved]')
  click('#yes')
- assert ev("remote() && state.replyMode==='auto'")
+ assert ev("remote() && state.replyMode==='approved'")
  click('#setup button')
  click('#list [data-op=skip]')
  assert ev('Object.values(reviewDoc.items)[0].op==="skip"')
@@ -349,6 +355,9 @@ with sync_playwright() as api:
  click('#list [data-op=agree]')
  assert ev("Object.values(reviewDoc.items).some(x=>x.text==='编辑后发送')")
  click('#approve')
+ assert ev("Object.values(reviewDoc.items).filter(x=>x.op==='approve'&&x.tap).length===1")
+ click('#confirm button')
+ click('#approve');click('#yes')
  assert ev("Object.values(reviewDoc.items).filter(x=>x.op==='approve').length===4&&!urls.length")
  click('#toast')
  assert ev("Object.values(reviewDoc.items).filter(x=>x.op==='approve').length===1")
@@ -366,18 +375,18 @@ with sync_playwright() as api:
  Phone.review=s=>window.change=JSON.parse(s);receive('reviewOffline','选择模式后连接')""")
  p.set_viewport_size({'width':350,'height':730})
  click('#settings')
- assert p.locator('#dispatchMode button:enabled').count()==3
+ assert p.locator('#dispatchMode button:enabled').count()==2
  assert '选择模式后连接' in p.locator('#dispatchHint').inner_text()
  click('[data-mode=approved]');click('#confirm button')
  assert ev("!window.change&&!remote()")
- click('[data-mode=auto]');click('#yes')
- assert ev("change.source==='feedA'&&change.mode==='auto'&&!remote()")
+ click('[data-mode=approved]');click('#yes')
+ assert ev("change.source==='feedA'&&change.mode==='approved'&&!remote()")
  assert p.locator('#dispatchMode button:enabled').count()==0
  ev("receive('reviewError','未能连接');")
  assert '未能连接' in p.locator('#dispatchHint').inner_text()
  click('[data-mode=approved]');click('#yes')
  assert ev("change.mode==='approved'")
- recv('reviewSaved',{'source':'feedA','mode':'approved','items':{},'since':now})
+ recv('reviewSaved',{'source':'feedA','mode':'approved','policy':'tap-v1','items':{},'since':now})
  ev("receive('receiptError','请刷新')")
  assert ev("online&&remote()&&!saving")
  assert '回执暂不可用' in p.locator('#dispatchHint').inner_text()

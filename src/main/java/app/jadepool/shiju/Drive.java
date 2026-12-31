@@ -161,23 +161,26 @@ final class Drive implements Posting.Cloud {
         if(changes.has("mode")&&!"off".equals(changes.getString("mode")))receipts();
         if(changes.has("mode")){
             String mode=changes.getString("mode");
-            if(!mode.equals("off")&&!mode.equals("approved")&&!mode.equals("auto"))throw new IOException();
-            q.put("mode",mode).put("since",now);
+            if(!mode.equals("off")&&!mode.equals("approved"))throw new IOException();
+            q.put("mode",mode).put("since",now).put("policy","tap-v1");
             items=new JSONObject();
             q.put("items",items);
-        }else if("off".equals(q.getString("mode"))||q.optLong("since")!=changes.getLong("since"))throw new IOException();
+        }else if(!"approved".equals(q.getString("mode"))||!"tap-v1".equals(q.optString("policy"))||q.optLong("since")!=changes.getLong("since"))throw new IOException();
         JSONArray keys=items.names();
         if(keys!=null)for(int i=0;i<keys.length();i++){
             String k=keys.getString(i);
             if(items.getJSONObject(k).optLong("at")<now-2*86400000L)items.remove(k);
         }
         JSONObject updates=changes.getJSONObject("items");
+        if(changes.has("mode")&&updates.length()!=0)throw new IOException();
         keys=updates.names();
         if(keys!=null)for(int i=0;i<keys.length();i++){
             String k=keys.getString(i);
             JSONObject item=updates.getJSONObject(k);
             if(!k.matches("[0-9]{10,20}")||!item.getString("op").matches("approve|hold|skip|manual")
                 ||item.optString("text").length()>5000)throw new IOException();
+            if("approve".equals(item.getString("op"))&&(!Boolean.TRUE.equals(item.opt("tap"))
+                ||item.optString("text").trim().isEmpty()))throw new IOException();
             items.put(k,item.put("at",now));
         }
         String rev=java.util.UUID.randomUUID().toString();
