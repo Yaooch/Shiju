@@ -138,8 +138,9 @@ public class Main extends Activity {
             JSONObject q=drive.review(null);
             q.put("source",prefs.getString("feed",""));
             call("review",q.toString());
-            call("receipts",drive.receipts().toString());
-        }catch(Exception e){call("reviewOffline","");}
+        }catch(Exception e){call("reviewOffline",loginError(e));return;}
+        try{call("receipts",drive.receipts().toString());}
+        catch(Exception e){call("receiptError",loginError(e));}
     }
     void refresh(){
         if(busy||signingIn)return;
@@ -154,7 +155,7 @@ public class Main extends Activity {
                     catch(Exception e){failed+=" "+(f.equals("feed")?"评论":f.equals("posts")?"主帖":"选择");}
                 }
                 reviews(drive);
-            }catch(Exception e){failed="授权";}
+            }catch(Exception e){failed="授权";call("reviewOffline",loginError(e));}
             String result=failed;
             runOnUiThread(()->{busy=false;call("done",result);});
         });
@@ -180,6 +181,7 @@ public class Main extends Activity {
                     for(int i=0;i<files.length;i++)call(files[i],data[i].toString());
                     call("done","");
                 });
+                reviews(connected);
             }catch(Exception e){
                 loginDone(loginError(e));
             }
@@ -244,12 +246,13 @@ public class Main extends Activity {
                 call("tip","已申请系统提醒，时效以 Dot 通知为准");
             });
         }
+        @JavascriptInterface public String reviewSource(){return prefs.getString("feed","");}
         @JavascriptInterface public void review(String json){
             io.execute(()->{
                 try{
                     JSONObject q=new Drive(Main.this,null).review(new JSONObject(json));
                     call("reviewSaved",q.put("source",prefs.getString("feed","")).toString());
-                }catch(Exception e){call("reviewError","");}
+                }catch(Exception e){call("reviewError",loginError(e));}
             });
         }
         @JavascriptInterface public void decide(String json){

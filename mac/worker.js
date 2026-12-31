@@ -21,11 +21,35 @@ async function read(type,p=page){
  if(value.type!==type)throw Error('Unexpected Drive file')
  return value
 }
+// A phone can only see Drive files granted to its own OAuth project.
+// Pin a complete pair in the configured folder, even if Drive previews lag.
+const mobileNames=['04-手机审核.txt','05-手机回执.txt']
+function useMobile(pair){
+ config.review=pair.review
+ config.receipts=pair.receipts
+}
+async function discoverMobile(){
+ await page.goto('https://drive.google.com/drive/folders/'+config.folder)
+ await page.waitForSelector('tr[data-id="'+config.feed+'"]')
+ const rows=await page.evaluate(()=>[...document.querySelectorAll('tr[data-id]')].map(r=>
+   [r.dataset.id,r.innerText.split('\n')[0].trim()]))
+ const ids=mobileNames.map(n=>rows.filter(r=>r[1]===n).map(r=>r[0]))
+ if(ids.some(list=>list.length>1))throw Error('Duplicate mobile files')
+ if(ids.some(list=>!list.length))return null
+ const pair={review:ids[0][0],receipts:ids[1][0]}
+ if(!Object.values(pair).every(id=>/^[A-Za-z0-9_-]{10,160}$/.test(id)))throw Error('Invalid file ID')
+ useMobile(pair)
+ const q=await read('review'), r=await read('receipts')
+ if(q.source!==config.feed||r.source!==config.feed||q.receipts!==pair.receipts||!r.items||!q.items)
+   throw Error('Mobile pair does not match this feed')
+ if(!probe){db.mobile=pair;save()}
+ return q
+}
 async function receipt(){
- const cfg=config, output=home+'/05-评论回执.txt'
+ const cfg=config, filename=db.mobile?mobileNames[1]:'05-评论回执.txt', output=home+'/'+filename
  const checked=Date.now()
  db.pending=checked;save()
- fs.writeFileSync(output,JSON.stringify({type:'receipts',items:db.items,checked,issue:db.issue,pausedAt:db.pausedAt}),{mode:0o600})
+ fs.writeFileSync(output,JSON.stringify({type:'receipts',source:config.feed,items:db.items,checked,issue:db.issue,pausedAt:db.pausedAt}),{mode:0o600})
  await page.goto('https://drive.google.com/drive/folders/'+cfg.folder)
  const row='tr[data-id="'+cfg.receipts+'"]'
  await page.waitForSelector(row)
@@ -37,7 +61,7 @@ async function receipt(){
  await page.waitForSelector('role:menuitem[name="管理版本"]')
  await page.click('role:menuitem[name="管理版本"]')
  await page.waitForFunction(()=>[...document.querySelectorAll('[role=dialog] [role=button]')].some(b=>b.innerText.trim()==='上传新版本'&&b.ariaDisabled!=='true'),undefined,{timeout:20000})
- if(!await page.evaluate(()=>[...document.querySelectorAll('[role=dialog]')].some(d=>d.innerText.includes('05-评论回执.txt'))))throw Error('wrong file')
+ if(!await page.evaluate(n=>[...document.querySelectorAll('[role=dialog]')].some(d=>d.innerText.includes(n)),filename))throw Error('wrong file')
  const chooser=page.waitForFileChooser({timeout:8000})
  await page.click("text=上传新版本")
  await (await chooser).setFiles(output)
@@ -71,7 +95,13 @@ async function checkTarget(p,w) {
  },{...w,account:config.account})
 }
 async function run(){
- const q=await read('review')
+ if(db.mobile)useMobile(db.mobile)
+ let q=await read('review')
+ if(!db.mobile&&!db.dirty&&q.mode==='off'){
+  const mobile=await discoverMobile()
+  if(mobile)q=mobile
+ }
+ if(db.mobile&&(q.source!==config.feed||q.receipts!==config.receipts))throw Error('Mobile pairing changed')
  if(!probe&&q.mode==='off'&&!db.dirty){console.log('SHIJU_OFF');return}
  const prev=await read('receipts')
  if(!prev.items||!q.items)throw Error('Invalid queue')

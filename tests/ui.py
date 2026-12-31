@@ -338,7 +338,7 @@ with sync_playwright() as api:
  };receive('review',JSON.stringify(reviewDoc))""")
  recv('feed',{'rows':batch})
  click('#settings')
- p.select_option('#dispatchMode','auto')
+ click('#dispatchMode [data-mode=auto]')
  click('#yes')
  assert ev("remote() && state.replyMode==='auto'")
  click('#setup button')
@@ -360,4 +360,31 @@ with sync_playwright() as api:
  assert '已发送' in p.locator('#list').inner_text() and '待核实' in p.locator('#list').inner_text()
  assert not errors,errors
  print('PASS: opt in, hold, approve one/lane, cancel, skip, manual and receipt states')
+ # A fresh install that cannot see 04/05 must still be able to opt in.
+ ev("localStorage.clear()");p.reload()
+ ev("""Phone.links='feed posts decision';Phone.reviewSource=()=> 'feedA';
+ Phone.review=s=>window.change=JSON.parse(s);receive('reviewOffline','选择模式后连接')""")
+ p.set_viewport_size({'width':350,'height':730})
+ click('#settings')
+ assert p.locator('#dispatchMode button:enabled').count()==3
+ assert '选择模式后连接' in p.locator('#dispatchHint').inner_text()
+ click('[data-mode=approved]');click('#confirm button')
+ assert ev("!window.change&&!remote()")
+ click('[data-mode=auto]');click('#yes')
+ assert ev("change.source==='feedA'&&change.mode==='auto'&&!remote()")
+ assert p.locator('#dispatchMode button:enabled').count()==0
+ ev("receive('reviewError','未能连接');")
+ assert '未能连接' in p.locator('#dispatchHint').inner_text()
+ click('[data-mode=approved]');click('#yes')
+ assert ev("change.mode==='approved'")
+ recv('reviewSaved',{'source':'feedA','mode':'approved','items':{},'since':now})
+ ev("receive('receiptError','请刷新')")
+ assert ev("online&&remote()&&!saving")
+ assert '回执暂不可用' in p.locator('#dispatchHint').inner_text()
+ click('[data-mode=off]')
+ assert ev("change.mode==='off'")
+ recv('reviewSaved',{'source':'feedA','mode':'off','items':{},'since':now+1})
+ assert ev("!remote()&&!saving")
+ assert not errors,errors
+ print('PASS: cold start, enabled controls, cancel, confirmed setup, retry, independent receipts and shutdown')
  b.close()

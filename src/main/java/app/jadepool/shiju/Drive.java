@@ -93,28 +93,72 @@ final class Drive implements Posting.Cloud {
         edit.apply();
         return content;
     }
-    // Optional companion files. Never reuse a different account's cached IDs.
-    private String companion(String name)throws Exception{
+    // drive.file can hide files created outside the Android OAuth project.
+    // Use the linked feed's actual parent. Never choose an unrelated folder by name.
+    private String reviewId, receiptId;
+    private static final String MOBILE_REVIEW="04-手机审核.txt", MOBILE_RECEIPT="05-手机回执.txt";
+    private String createText(String folder,String name,JSONObject initial)throws Exception{
+        JSONObject meta=new JSONObject().put("name",name).put("mimeType","text/plain")
+            .put("parents",new JSONArray().put(folder));
+        String boundary="shiju_"+java.util.UUID.randomUUID().toString();
+        String body="--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+meta+
+            "\r\n--"+boundary+"\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n"+initial+
+            "\r\n--"+boundary+"--\r\n";
+        return request("upload/drive/v3/files?uploadType=multipart&fields=id","POST",
+            "multipart/related; boundary="+boundary,body).getString("id");
+    }
+    private void companions(boolean provision)throws Exception{
+        if(reviewId!=null&&receiptId!=null)return;
         String feed=prefs.getString("feed","");
-        if(token==null||feed.isEmpty())throw new IOException();
-        String key="reply."+name+"."+feed;
-        String id=prefs.getString(key,null);
-        if(id==null){
-            String folder=find(FOLDER,"root",true);
-            if(!feed.equals(find(NAMES[0],folder,false)))throw new IOException();
-            id=find(name,folder,false);
-            prefs.edit().putString(key,id).apply();
+        if(token==null||feed.isEmpty())throw new LinkError("请先连接 Google Drive。");
+        JSONObject meta=request("drive/v3/files/"+Uri.encode(feed)+"?fields=parents,trashed,name","GET",null,null);
+        JSONArray parents=meta.optJSONArray("parents");
+        if(meta.optBoolean("trashed")||!NAMES[0].equals(meta.optString("name"))||parents==null||parents.length()!=1)
+            throw new LinkError("未能确认评论目录，请重新授权原 Google 账号。");
+        String folder=parents.getString(0);
+        String query="trashed=false and '"+folder+"' in parents and (name='04-评论审核.txt' or name='05-评论回执.txt' or name='"+
+            MOBILE_REVIEW+"' or name='"+MOBILE_RECEIPT+"')";
+        JSONObject result=request("drive/v3/files?fields=nextPageToken,files(id,name,mimeType,shared,capabilities(canEdit))&pageSize=100&q="+Uri.encode(query),"GET",null,null);
+        JSONArray files=result.getJSONArray("files");
+        java.util.Map<String,String> byName=new java.util.HashMap<>();
+        for(int i=0;i<files.length();i++){
+            JSONObject f=files.getJSONObject(i);
+            String name=f.getString("name");
+            if(!"text/plain".equals(f.optString("mimeType"))||f.optBoolean("shared")||
+                !f.getJSONObject("capabilities").optBoolean("canEdit")||
+                byName.put(name,f.getString("id"))!=null)
+                throw new LinkError("请检查同步目录里的同名文件、共享或写入权限。");
         }
-        return id;
+        if(result.has("nextPageToken"))throw new LinkError("审核文件列表不完整，请重试。");
+        String a=byName.get(MOBILE_REVIEW), b=byName.get(MOBILE_RECEIPT);
+        if(a==null&&b==null&&byName.containsKey("04-评论审核.txt")&&byName.containsKey("05-评论回执.txt")){
+            a=byName.get("04-评论审核.txt");
+            b=byName.get("05-评论回执.txt");
+        }else if(a==null||b==null){
+            if(!provision)throw new LinkError("选择代发模式并确认后，拾句会自动连接审核文件。");
+            JSONObject dir=request("drive/v3/files/"+Uri.encode(folder)+"?fields=name,shared,ownedByMe,trashed","GET",null,null);
+            if(!FOLDER.equals(dir.optString("name"))||dir.optBoolean("shared")||!dir.optBoolean("ownedByMe")||dir.optBoolean("trashed"))
+                throw new LinkError("请使用自己未共享的拾句同步目录。");
+            if(a!=null)throw new LinkError("手机回执文件缺失，请恢复原文件。");
+            if(b==null)b=createText(folder,MOBILE_RECEIPT,new JSONObject().put("type","receipts")
+                .put("items",new JSONObject()).put("source",feed));
+            a=createText(folder,MOBILE_REVIEW,new JSONObject().put("type","review").put("mode","off")
+                .put("items",new JSONObject()).put("source",feed).put("receipts",b));
+        }
+        reviewId=a;receiptId=b;
     }
     JSONObject review(JSONObject changes)throws Exception{
-        String id=companion("04-评论审核.txt");
+        String source=prefs.getString("feed","");
+        if(changes!=null&&!source.equals(changes.getString("source")))throw new LinkError("账号已变化，请重新打开同步设置。");
+        companions(changes!=null&&changes.has("mode")&&!"off".equals(changes.optString("mode")));
+        String id=reviewId;
         JSONObject q=fetch(id);
-        if(!"review".equals(q.getString("type")))throw new IOException();
+        if(!"review".equals(q.getString("type"))||!source.equals(q.optString("source",source))||
+            !receiptId.equals(q.optString("receipts",receiptId)))throw new LinkError("审核与回执文件不匹配。");
         JSONObject items=q.getJSONObject("items");
         if(changes==null)return q;
         long now=System.currentTimeMillis();
-        if(!prefs.getString("feed","").equals(changes.getString("source")))throw new IOException();
+        if(changes.has("mode")&&!"off".equals(changes.getString("mode")))receipts();
         if(changes.has("mode")){
             String mode=changes.getString("mode");
             if(!mode.equals("off")&&!mode.equals("approved")&&!mode.equals("auto"))throw new IOException();
@@ -145,7 +189,8 @@ final class Drive implements Posting.Cloud {
         return saved;
     }
     JSONObject receipts()throws Exception{
-        JSONObject r=fetch(companion("05-评论回执.txt"));
+        companions(false);
+        JSONObject r=fetch(receiptId);
         if(!"receipts".equals(r.getString("type")))throw new IOException();
         return r;
     }

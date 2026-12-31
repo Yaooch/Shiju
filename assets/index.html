@@ -84,7 +84,12 @@ body:has(#lanes:not([hidden])) #notice{top:123px}
 #count[data-filter=true]{background:var(--brand);color:white}
 @media(max-width:400px){header{gap:4px;padding:0 9px}#count{font-size:11px;padding:1px 5px}.title svg{margin-right:4px}}
 @media(max-width:350px){header:has(#approve:not([hidden])) .title svg{display:none}}
-#dispatch{margin:12px 0}#dispatchMode{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--sub);border-radius:10px;padding:7px}
+#dispatch{margin:12px 0}#dispatchMode{display:flex;flex-direction:column;margin-top:6px}
+#dispatchMode button{justify-content:flex-start;padding:0 10px;min-height:40px;gap:10px;border-radius:10px}
+#dispatchMode button::before{content:"";width:14px;height:14px;border:1.5px solid var(--sub);border-radius:50%;box-sizing:border-box}
+#dispatchMode [aria-pressed=true]{background:var(--tint);color:var(--blue)}
+#dispatchMode [aria-pressed=true]::before{border:4px solid var(--blue)}
+#dispatchHint{margin:6px 0;color:var(--sub)}
 #dispatchHint{font-size:13px;line-height:1.6}
 @media(max-width:390px){.actions button[data-op]{padding:0 6px}.actions button[data-op] svg{display:none}}
 </style></head>
@@ -108,7 +113,11 @@ body:has(#lanes:not([hidden])) #notice{top:123px}
 <p id="driveHint" role="status" aria-live="polite"></p>
 <button id="bind" class="primary" onclick="Phone.bind()">登录 Google</button>
 <button id="refresh" class="primary" onclick="sync()">立即刷新</button>
-<div id="dispatch" hidden><label>Mac 代发　<select id="dispatchMode"><option value="off">关闭</option><option value="approved">同意后发送</option><option value="auto">同意或满 1 小时发送</option></select></label>
+<div id="dispatch" hidden><strong>Mac 代发</strong>
+<div id="dispatchMode" role="group" aria-label="Mac 代发">
+<button data-mode="off">关闭</button>
+<button data-mode="approved">同意后发送</button>
+<button data-mode="auto">同意或满 1 小时发送</button></div>
 <p id="dispatchHint" role="status"></p></div>
 <details id="more"><summary>更多选项</summary>
 <button id="reauth" onclick="Phone.bind()">重新授权 Google</button>
@@ -116,7 +125,7 @@ body:has(#lanes:not([hidden])) #notice{top:123px}
 <button id="alerts" onclick="Phone.notifyPosts()">开启主帖提醒</button>
 <p id="remind">后台提醒可能延迟，打开拾句即可刷新。</p>
 </details>
-<footer><small class="grow">拾句 1.5.0</small><button id="upgrade" onclick="Phone.update()">检查更新</button></footer></dialog>
+<footer><small class="grow">拾句 1.5.1</small><button id="upgrade" onclick="Phone.update()">检查更新</button></footer></dialog>
 <dialog id="input"><h2>导入评论</h2><p>支持拾句链接、评论名单或每行一条 X 原帖链接。会自动去重并保留之前的进度。</p><textarea id="raw" placeholder="粘贴到这里"></textarea><p id="err"></p>
 <div class="row"><button class="grow" onclick="$('input').close()">取消</button><button class="primary grow" id="import">导入</button></div></dialog>
 <dialog id="compose"><div class="row"><h2 class="grow">写主帖</h2><button onclick="this.closest('dialog').close()">关闭</button></div>
@@ -153,35 +162,43 @@ function laneOf(r){
 const strip=$('strip'),thumb=$('thumb'),reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const translate=x=>'translate3d('+x+'px,0,0)'
 const tabPosition=p=>'translateX(calc('+100*p+'% + '+4*p+'px))'
-let companion=null, saving=null, online=false
+let companion=null, saving=null, online=false, reviewMessage=''
 const delayedHolds=new Set()
 const remote=()=>!!state.replyMode&&state.replyMode!=='off'
 function controls(){
  $('dispatch').hidden=!Phone.cloud()||!Phone.review
- $('dispatchMode').value=state.replyMode||'off'
- $('dispatchMode').disabled=!!saving||!companion
- $('dispatchHint').textContent=saving?'正在同步，请稍候…':!online?'尚未连上审核文件，请刷新。未同步的操作无法阻止代发。':
+ for(const button of $('dispatchMode').children){
+  button.disabled=!!saving
+  button.setAttribute('aria-pressed',String(!!companion&&button.dataset.mode===state.replyMode))
+ }
+ $('dispatchHint').textContent=saving?'正在连接并保存，请稍候…':reviewMessage||(!online?'可直接选模式，确认后连接审核文件。':
   state.replyMode==='auto'?'新推荐进入 Mac 队列 1 小时后自动发。编辑会暂停该条。':
-  remote()?'只发送你同意的评论。':'关闭时，全部同意仅整理本机待发列表。'
+  remote()?'只发送你同意的评论。':'关闭时，全部同意仅整理本机待发列表。')
 }
 function submitReview(items,after,mode){
- if((!online&&mode!=='off')||!companion)return tip('审核未连接，请刷新。云端任务可能仍在运行')
+ if(!mode&&(!online||!companion))return tip('审核未连接，请刷新。云端任务可能仍在运行')
  if(saving)return tip('上一项正在同步，请稍后再试')
+ const source=mode&&Phone.reviewSource?Phone.reviewSource():companion?.source
+ if(!source){reviewMessage='请先重新授权原 Google 账号。';controls();return}
  saving={after,items};controls()
- Phone.review(JSON.stringify({source:companion.source,since:companion.since,items,mode}))
+ Phone.review(JSON.stringify({source,since:companion?.since,items,mode}))
 }
-$('dispatchMode').onchange=e=>{
- const mode=e.target.value
- controls()
- if(mode===state.replyMode)return
+$('dispatchMode').onclick=e=>{
+ const mode=e.target.closest('button')?.dataset.mode
+ if(!mode||saving||online&&mode===state.replyMode)return
  if(mode==='off')return submitReview({},null,mode)
  $('prompt').textContent=mode==='auto'?'开启 1 小时自动代发？':'同意后交给 Mac 代发？'
- $('detail').textContent='切换模式会清空待发授权。Mac 通过 Ego Lite 使用当前配置的 X 账号，每条至少间隔 15 秒。'+(mode==='auto'?'新推荐无人处理满 1 小时将自动公开回复。':'只发送你点过同意的评论。')
+ $('detail').textContent='首次连接时，拾句会按需在私有同步目录创建审核和回执文件。切换模式会清空待发授权。Mac 通过 Ego Lite 使用当前配置的 X 账号，每条至少间隔 15 秒。'+(mode==='auto'?'新推荐无人处理满 1 小时将自动公开回复。':'只发送你点过同意的评论。')
  $('yes').onclick=()=>{$('confirm').close();submitReview({},null,mode)}
  $('confirm').showModal()
 }
 function applyReview(op,s){
+ if(op==='receiptError'){
+  reviewMessage='回执暂不可用。'+s;controls();return
+ }
  if(op==='reviewOffline'||op==='reviewError'){
+  if(op==='reviewOffline'&&saving)return
+  reviewMessage=(op==='reviewError'?'保存未确认。':'')+(s||'请检查网络或重新授权 Google 后重试。')
   online=false;saving=null;controls()
   if(remote()||op==='reviewError')tip('同步未确认，请刷新。云端仍可能发送')
   return
@@ -199,7 +216,7 @@ function applyReview(op,s){
   if(data.issue&&remote()&&data.pausedAt===companion?.since)tip('Mac 代发已暂停，请检查 Ego Lite 和登录状态')
  }else{
   const before=remote()
-  companion=data;online=true;state.replyMode=data.mode
+  companion=data;online=true;reviewMessage='';state.replyMode=data.mode
   changed=before!==remote()
   for(let r of state.feed){
    if(r.locked)continue
@@ -706,7 +723,7 @@ function sync(){
 }
 $('notice').onclick=()=>{go('feed');scrollTo(0,0)}
 function receive(op,s){
- if(['reviewOffline','reviewError','reviewSaved','review','receipts'].includes(op))return applyReview(op,s)
+ if(['reviewOffline','reviewError','receiptError','reviewSaved','review','receipts'].includes(op))return applyReview(op,s)
  try{
   if(op==='publishing'){
    let next=JSON.parse(Phone.publishing()),h=next.history[next.history.length-1]
@@ -743,6 +760,7 @@ function receive(op,s){
   }
   if(op==='error'){writing=false;clock();return tip(s)}
   if(op==='bound'){
+   companion=null;online=false;reviewMessage=''
    loginMessage=''
    badge();$('setup').close()
    if(!list.querySelector('article'))render()
