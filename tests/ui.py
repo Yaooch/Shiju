@@ -163,7 +163,10 @@ with sync_playwright() as api:
   assert ev("!slide")
  ev("document.activeElement.blur()")
  drag(285,220,-150,14)
- p.wait_for_timeout(70)
+ # Wait for Chrome to deliver the last coalesced touch move.
+ for _ in range(30):
+  if ev("slide && slide.offset < -120"):break
+  p.wait_for_timeout(35)
  assert ev("lane==='friends' && slide.offset<-120 && thumb.getBoundingClientRect().left>55")
  assert ev("document.querySelector('.neighbor .name').textContent.includes('sample_01')")
  lift(True);settled()
@@ -407,4 +410,34 @@ with sync_playwright() as api:
  assert ev("!remote()&&!saving")
  assert not errors,errors
  print('PASS: cold start, enabled controls, cancel, confirmed setup, retry, independent receipts and shutdown')
+ # Slow Drive, 64 approvals. No optimistic authorization or double submission.
+ ev("localStorage.clear()");p.reload()
+ ev("""Phone.links='feed posts decision';window.calls=[];window.pulls=0;
+ Phone.syncComments=()=>{pulls++};Phone.review=s=>calls.push(JSON.parse(s));void 0""")
+ p.set_viewport_size({'width':360,'height':800})
+ many=[[str(2110100000000000000+i),'u'+str(i),'测试摘要','草稿'+str(i),'',{'lane':'friends','at':now}] for i in range(64)]
+ q={'source':'demo','type':'review','policy':'tap-v1','since':now-10000,'mode':'approved','items':{}}
+ recv('feed',{'rows':many});recv('review',q)
+ click('#approve');click('#yes')
+ assert ev("calls.length===1 && Object.keys(calls[0].items).length===64 && !state.feed.some(r=>r.approved)")
+ assert p.locator('#approve').is_disabled() and '同步中' in p.locator('#approve').inner_text()
+ assert p.locator('#list article[aria-busy=true]').count()==64
+ assert ev("document.documentElement.scrollWidth<=innerWidth")
+ ev("$('approve').click(); sync(true);sync(true)")
+ assert ev("calls.length===1 && pulls===1 && refreshing")
+ recv('review',q);recv('receipts',{'items':{}});ev("receive('done','')")
+ assert ev("!!saving && !refreshing && !state.feed.some(r=>r.approved)")
+ q['items']=ev('calls[0].items')
+ for a in q['items'].values():a['at']=now
+ recv('reviewSaved',q)
+ assert ev("!saving && !approvedOnly && state.feed.every(r=>r.approved) && !urls.length")
+ assert p.locator('#list article[aria-busy=true]').count()==0
+ ev("window.second=list.querySelectorAll('article')[1]")
+ recv('receipts',{'items':{many[0][0]:{'state':'sent'}}})
+ assert ev("second===list.querySelector('article') && list.querySelectorAll('article').length===63")
+ click('#list [data-op=hold]')
+ ev("receive('reviewError','模拟超时')")
+ assert ev("!saving && !online && !list.querySelector('[aria-busy=true]') && calls.length===2")
+ assert not errors,errors
+ print('PASS: delayed 64-item approval, deduplicated refresh, receipt-only DOM removal, error cleanup')
  b.close()

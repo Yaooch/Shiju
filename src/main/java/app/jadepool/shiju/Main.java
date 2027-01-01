@@ -19,6 +19,11 @@ import com.google.android.gms.auth.api.identity.*;
 public class Main extends Activity {
     static final String[] files={"feed","posts","decision"};
     final ExecutorService io=Executors.newSingleThreadExecutor();
+    // Serialise writes and account changes. Reads never queue in front of a phone decision.
+    final ExecutorService reads=Executors.newFixedThreadPool(7);
+    final java.util.concurrent.atomic.AtomicLong reviewEpoch=new java.util.concurrent.atomic.AtomicLong();
+    volatile Drive.Pair pair;
+    int accountEpoch;
     WebView page;
     FrameLayout root;
     SharedPreferences prefs;
@@ -114,7 +119,7 @@ public class Main extends Activity {
         super.onNewIntent(i);setIntent(i);if(ready)deliver();
     }
     @Override protected void onResume(){super.onResume(); if(ready){call("resume","");refresh();Updates.check(this,false);}}
-    @Override protected void onDestroy(){io.shutdown();page.destroy();super.onDestroy();}
+    @Override protected void onDestroy(){io.shutdown();reads.shutdown();page.destroy();super.onDestroy();}
     @Override public void onBackPressed(){
         page.evaluateJavascript("back()",r->{if(!"true".equals(r))moveTaskToBack(true);});
     }
@@ -142,25 +147,74 @@ public class Main extends Activity {
         try{call("receipts",drive.receipts().toString());}
         catch(Exception e){call("receiptError",loginError(e));}
     }
-    void refresh(){
-        if(busy||signingIn)return;
+    void refresh(){refresh(false);}
+    void refresh(boolean commentsOnly){
+        if(signingIn){call("done","授权");return;}
+        if(busy)return; // The in-progress refresh also delivers the current comment view.
         busy=true;
-        io.execute(()->{
+        final long version=reviewEpoch.get();
+        final int account=accountEpoch;
+        reads.execute(()->{
             String failed="";
             try{
-                Drive drive=new Drive(this,null);
-                for(String f:files)if(prefs.contains(f)){
-                    try{call(f,drive.load(f).toString());}
-                    catch(SecurityException e){throw e;}
-                    catch(Exception e){failed+=" "+(f.equals("feed")?"评论":f.equals("posts")?"主帖":"选择");}
+                Drive d=new Drive(this,null);
+                boolean cloud=prefs.contains("google");
+                d.reuseForReads(pair);
+                Future<JSONObject> feed=load(d,"feed");
+                Future<JSONObject> review=cloud?reads.submit(()->d.review(null)):null;
+                Future<JSONObject> receipts=cloud?reads.submit(d::receipts):null;
+                Future<JSONObject> posts=commentsOnly?null:load(d,"posts");
+                Future<JSONObject> decision=commentsOnly?null:load(d,"decision");
+                failed+=deliverFile(account,"feed",feed,"评论");
+                if(cloud){
+                    try{
+                        JSONObject q=review.get();
+                        q.put("source",d.feed);
+                        String value=q.toString();
+                        runOnUiThread(()->{
+                            if(account!=accountEpoch||version!=reviewEpoch.get())return;
+                            pair=d.pair();
+                            call("review",value);
+                        });
+                        try{deliverRead(account,"receipts",receipts.get().toString());}
+                        catch(Exception e){deliverRead(account,"receiptError",loginError(e));failed+=" 回执";}
+                    }catch(Exception e){
+                        String message=loginError(e);
+                        runOnUiThread(()->{
+                            if(account!=accountEpoch)return;
+                            pair=null;
+                            if(version==reviewEpoch.get())call("reviewOffline",message);
+                        });
+                        failed+=" 审核";
+                    }
                 }
-                reviews(drive);
-            }catch(Exception e){failed="授权";call("reviewOffline",loginError(e));}
-            String result=failed;
-            runOnUiThread(()->{busy=false;call("done",result);});
+                failed+=deliverFile(account,"posts",posts,"主帖");
+                failed+=deliverFile(account,"decision",decision,"选择");
+            }catch(Exception e){
+                failed="授权";
+                String message=loginError(e);
+                runOnUiThread(()->{if(account==accountEpoch&&version==reviewEpoch.get())call("reviewOffline",message);});
+            }finally{
+                String result=failed;
+                runOnUiThread(()->{busy=false;if(account==accountEpoch)call("done",result);});
+            }
         });
     }
+    Future<JSONObject> load(Drive d,String key){
+        return prefs.contains(key)?reads.submit(()->d.load(key)):null;
+    }
+    void deliverRead(int account,String op,String value){
+        runOnUiThread(()->{if(account==accountEpoch)call(op,value);});
+    }
+    String deliverFile(int account,String op,Future<JSONObject> result,String name){
+        if(result==null)return "";
+        try{deliverRead(account,op,result.get().toString());return "";}
+        catch(Exception e){return " "+name;}
+    }
     void login(AuthorizationResult granted){
+        accountEpoch++;
+        pair=null;
+        if(busy)call("done","");
         signingIn=true;
         call("login","正在连接 Google Drive…");
         io.execute(()->{
@@ -231,6 +285,7 @@ public class Main extends Activity {
         @JavascriptInterface public void lookup(String ticket){runOnUiThread(()->publisher.lookup(ticket));}
         @JavascriptInterface public void update(){runOnUiThread(()->Updates.check(Main.this,true));}
         @JavascriptInterface public void sync(){runOnUiThread(Main.this::refresh);}
+        @JavascriptInterface public void syncComments(){runOnUiThread(()->refresh(true));}
         @JavascriptInterface public String linked(){
             String keys="";
             for(String f:files)if(prefs.contains(f))keys+=f+" ";
@@ -248,11 +303,21 @@ public class Main extends Activity {
         }
         @JavascriptInterface public String reviewSource(){return prefs.getString("feed","");}
         @JavascriptInterface public void review(String json){
+            reviewEpoch.incrementAndGet();
             io.execute(()->{
+                String op="reviewSaved",value;
                 try{
-                    JSONObject q=new Drive(Main.this,null).review(new JSONObject(json));
-                    call("reviewSaved",q.put("source",prefs.getString("feed","")).toString());
-                }catch(Exception e){call("reviewError",loginError(e));}
+                    Drive d=new Drive(Main.this,null);
+                    d.prefetchDirectory(pair,reads);
+                    JSONObject q=d.review(new JSONObject(json));
+                    pair=d.pair();
+                    value=q.put("source",d.feed).toString();
+                }catch(Exception e){
+                    pair=null;
+                    op="reviewError";value=loginError(e);
+                }
+                reviewEpoch.incrementAndGet();
+                call(op,value);
             });
         }
         @JavascriptInterface public void decide(String json){

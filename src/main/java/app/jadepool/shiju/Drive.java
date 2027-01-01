@@ -23,6 +23,7 @@ final class Drive implements Posting.Cloud {
     private final String token;
     final SharedPreferences prefs;
     final Context ctx;
+    final String feed,account;
 
     static AuthorizationResult auth(Context c,boolean choose)throws Exception{
         AuthorizationRequest.Builder b=AuthorizationRequest.builder()
@@ -35,6 +36,8 @@ final class Drive implements Posting.Cloud {
     Drive(Context c,AuthorizationResult login)throws Exception{
         ctx=c;
         prefs=c.getSharedPreferences("sync",0);
+        feed=prefs.getString("feed","");
+        account=prefs.getString("google","");
         if(login==null&&prefs.contains("google"))login=auth(c,false);
         if(login!=null&&(login.hasResolution()||login.getAccessToken()==null||!login.getGrantedScopes().contains(SCOPE)))
             throw new SecurityException();
@@ -96,6 +99,34 @@ final class Drive implements Posting.Cloud {
     // drive.file can hide files created outside the Android OAuth project.
     // Use the linked feed's actual parent. Never choose an unrelated folder by name.
     private String reviewId, receiptId;
+    // Only IDs, never tokens or document contents. A cached pair is read-only.
+    static final class Pair {
+        final String feed,account,folder,review,receipt;
+        final long checked=android.os.SystemClock.elapsedRealtime();
+        Pair(Drive d,String folder){
+            feed=d.feed;account=d.account;this.folder=folder;
+            review=d.reviewId;receipt=d.receiptId;
+        }
+        boolean matches(Drive d){
+            return !feed.isEmpty()&&feed.equals(d.feed)&&account.equals(d.account)
+                &&android.os.SystemClock.elapsedRealtime()-checked<120000;
+        }
+    }
+    private Pair verified,hint;
+    private java.util.concurrent.Future<JSONObject> directory;
+    Pair pair(){return verified;}
+    void reuseForReads(Pair p){
+        if(p!=null&&p.matches(this)){
+            verified=p;reviewId=p.review;receiptId=p.receipt;
+        }
+    }
+    void prefetchDirectory(Pair p,java.util.concurrent.ExecutorService reads){
+        // Writes revalidate the parent, private access, uniqueness and both IDs every time.
+        if(p!=null&&p.matches(this)){
+            hint=p;
+            directory=reads.submit(()->listDirectory(p.folder));
+        }
+    }
     private static final String MOBILE_REVIEW="04-手机审核.txt", MOBILE_RECEIPT="05-手机回执.txt";
     private String createText(String folder,String name,JSONObject initial)throws Exception{
         JSONObject meta=new JSONObject().put("name",name).put("mimeType","text/plain")
@@ -107,7 +138,12 @@ final class Drive implements Posting.Cloud {
         return request("upload/drive/v3/files?uploadType=multipart&fields=id","POST",
             "multipart/related; boundary="+boundary,body).getString("id");
     }
-    private void companions(boolean provision)throws Exception{
+    private JSONObject listDirectory(String folder)throws Exception{
+        String query="trashed=false and '"+folder+"' in parents and (name='04-评论审核.txt' or name='05-评论回执.txt' or name='"+
+            MOBILE_REVIEW+"' or name='"+MOBILE_RECEIPT+"')";
+        return request("drive/v3/files?fields=nextPageToken,files(id,name,mimeType,shared,capabilities(canEdit))&pageSize=100&q="+Uri.encode(query),"GET",null,null);
+    }
+    private synchronized void companions(boolean provision)throws Exception{
         if(reviewId!=null&&receiptId!=null)return;
         String feed=prefs.getString("feed","");
         if(token==null||feed.isEmpty())throw new LinkError("请先连接 Google Drive。");
@@ -116,9 +152,9 @@ final class Drive implements Posting.Cloud {
         if(meta.optBoolean("trashed")||!NAMES[0].equals(meta.optString("name"))||parents==null||parents.length()!=1)
             throw new LinkError("未能确认评论目录，请重新授权原 Google 账号。");
         String folder=parents.getString(0);
-        String query="trashed=false and '"+folder+"' in parents and (name='04-评论审核.txt' or name='05-评论回执.txt' or name='"+
-            MOBILE_REVIEW+"' or name='"+MOBILE_RECEIPT+"')";
-        JSONObject result=request("drive/v3/files?fields=nextPageToken,files(id,name,mimeType,shared,capabilities(canEdit))&pageSize=100&q="+Uri.encode(query),"GET",null,null);
+        JSONObject result;
+        if(directory!=null&&folder.equals(hint.folder))result=directory.get();
+        else result=listDirectory(folder);
         JSONArray files=result.getJSONArray("files");
         java.util.Map<String,String> byName=new java.util.HashMap<>();
         for(int i=0;i<files.length();i++){
@@ -146,10 +182,11 @@ final class Drive implements Posting.Cloud {
                 .put("items",new JSONObject()).put("source",feed).put("receipts",b));
         }
         reviewId=a;receiptId=b;
+        verified=new Pair(this,folder);
     }
     JSONObject review(JSONObject changes)throws Exception{
         String source=prefs.getString("feed","");
-        if(changes!=null&&!source.equals(changes.getString("source")))throw new LinkError("账号已变化，请重新打开同步设置。");
+        if(changes!=null&&(!feed.equals(source)||!source.equals(changes.getString("source"))))throw new LinkError("账号已变化，请重新打开同步设置。");
         companions(changes!=null&&changes.has("mode")&&!"off".equals(changes.optString("mode")));
         String id=reviewId;
         JSONObject q=fetch(id);
@@ -204,7 +241,8 @@ final class Drive implements Posting.Cloud {
     JSONObject receipts()throws Exception{
         companions(false);
         JSONObject r=fetch(receiptId);
-        if(!"receipts".equals(r.getString("type")))throw new IOException();
+        if(!"receipts".equals(r.getString("type"))||
+            !prefs.getString("feed","").equals(r.optString("source",prefs.getString("feed",""))))throw new IOException();
         return r;
     }
     private JSONObject fetch(String id)throws Exception{
