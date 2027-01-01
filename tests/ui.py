@@ -302,14 +302,15 @@ with sync_playwright() as api:
  p.locator('#list textarea').first.fill(' ')
  p.locator('#list textarea').nth(1).fill('我手改的')
  click('#approve')
- assert ev('approvedOnly && !urls.length && !requests.length')
- assert p.locator('#list article').count()==3
+ assert ev('!approvedOnly && !urls.length && !requests.length')
+ assert p.locator('#list article').count()==4
  assert ev("state.feed.filter(r=>r.approved).every(r=>r.m.lane==='friends')")
  click('#toast')
  assert ev('!approvedOnly && !state.feed.some(r=>r.approved)')
  click('#approve')
  recv('feed',{'rows':[[*batch[3][:3],'新版','',batch[3][5]],['2100000000000000101','new_user','新的一条','新草稿','',batch[2][5]]]})
- assert p.locator('#list article').count()==3
+ assert p.locator('#list article').count()==5
+ assert p.locator('#list .name').first.inner_text()=='@new_user'
  assert ev("state.feed.find(r=>r.u==='sample3').t")==batch[3][3]
  assert ev("!state.feed[0].approved && !urls.length && !requests.length")
  assert ev("document.documentElement.scrollWidth<=innerWidth")
@@ -359,9 +360,9 @@ with sync_playwright() as api:
  click('#confirm button')
  click('#approve');click('#yes')
  assert ev("Object.values(reviewDoc.items).filter(x=>x.op==='approve').length===4&&!urls.length")
+ assert ev('!approvedOnly')
  click('#toast')
  assert ev("Object.values(reviewDoc.items).filter(x=>x.op==='approve').length===1")
- click('#count')
  click('#list [data-op=reply]')
  assert ev("urls.length===1&&Object.values(reviewDoc.items).some(x=>x.op==='manual')")
  recv('receipts',{'type':'receipts','items':{batch[1][0]:{'state':'sent'},batch[3][0]:{'state':'uncertain'}}})
@@ -387,6 +388,16 @@ with sync_playwright() as api:
  click('[data-mode=approved]');click('#yes')
  assert ev("change.mode==='approved'")
  recv('reviewSaved',{'source':'feedA','mode':'approved','policy':'tap-v1','items':{},'since':now})
+ recv('receipts',{'items':{},'issue':True,'pausedAt':now})
+ assert '旧版' in p.locator('#dispatchHint').inner_text() and not p.locator('#resumeQueue').is_visible()
+ recv('receipts',{'items':{},'issue':True,'pausedAt':now,'reason':'draft','pauseId':'123-45'})
+ assert '草稿' in p.locator('#dispatchHint').inner_text()
+ click('#resumeQueue');click('#yes')
+ assert ev("change.resumeId==='123-45'&&!change.mode&&!Object.keys(change.items).length")
+ recv('reviewSaved',{'source':'feedA','mode':'approved','policy':'tap-v1','items':{},'since':now,'resumeId':'123-45'})
+ assert p.locator('#resumeQueue').is_hidden()
+ recv('receipts',{'items':{},'issue':False})
+ assert p.locator('#pauseInfo').is_hidden()
  ev("receive('receiptError','请刷新')")
  assert ev("online&&remote()&&!saving")
  assert '回执暂不可用' in p.locator('#dispatchHint').inner_text()

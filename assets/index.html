@@ -92,6 +92,7 @@ body:has(#lanes:not([hidden])) #notice{top:123px}
 #dispatchHint{margin:6px 0;color:var(--sub)}
 #dispatchHint{font-size:13px;line-height:1.6}
 @media(max-width:390px){.actions button[data-op]{padding:0 6px}.actions button[data-op] svg{display:none}}
+#pauseInfo{width:100%;margin:4px 0 10px;white-space:normal;line-height:1.5;height:auto;text-align:left;padding:10px 14px}
 </style></head>
 <body>
 <header><div class="title"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -107,6 +108,7 @@ body:has(#lanes:not([hidden])) #notice{top:123px}
 <div id="thumb" aria-hidden="true"></div><button id="friends" aria-controls="list">蓝V交友<span id="friendsN"></span></button>
 <button id="creators" aria-controls="list">大V<span id="creatorsN"></span></button>
 </div></div>
+<button id="pauseInfo" class="soft" hidden onclick="setup()"></button>
 <div id="deck"><div id="strip"><main id="list"></main></div></div>
 <nav><button id="feedTab" class="on"></button><button id="postTab"></button></nav>
 <dialog id="setup"><div class="row"><h2 class="grow">同步设置</h2><button onclick="this.closest('dialog').close()">关闭</button></div>
@@ -117,14 +119,15 @@ body:has(#lanes:not([hidden])) #notice{top:123px}
 <div id="dispatchMode" role="group" aria-label="电脑代发">
 <button data-mode="off">关闭</button>
 <button data-mode="approved">同意后发送</button></div>
-<p id="dispatchHint" role="status"></p></div>
+<p id="dispatchHint" role="status"></p>
+<button id="resumeQueue" class="primary" hidden>恢复代发</button></div>
 <details id="more"><summary>更多选项</summary>
 <button id="reauth" onclick="Phone.bind()">重新授权 Google</button>
 <button onclick="showPaste('')">导入评论</button>
 <button id="alerts" onclick="Phone.notifyPosts()">开启主帖提醒</button>
 <p id="remind">后台提醒可能延迟，打开拾句即可刷新。</p>
 </details>
-<footer><small class="grow">拾句 1.6.0</small><button id="upgrade" onclick="Phone.update()">检查更新</button></footer></dialog>
+<footer><small class="grow">拾句 1.6.1</small><button id="upgrade" onclick="Phone.update()">检查更新</button></footer></dialog>
 <dialog id="input"><h2>导入评论</h2><p>支持拾句链接、评论名单或每行一条 X 原帖链接。会自动去重并保留之前的进度。</p><textarea id="raw" placeholder="粘贴到这里"></textarea><p id="err"></p>
 <div class="row"><button class="grow" onclick="$('input').close()">取消</button><button class="primary grow" id="import">导入</button></div></dialog>
 <dialog id="compose"><div class="row"><h2 class="grow">写主帖</h2><button onclick="this.closest('dialog').close()">关闭</button></div>
@@ -165,22 +168,55 @@ let companion=null, saving=null, online=false, reviewMessage=''
 const delayedHolds=new Set()
 if(state.replyMode!=='approved'||state.reviewPolicy!=='tap-v1')state.replyMode='off'
 const remote=()=>state.replyMode==='approved'
+let pause=null
+const reasons=new Map(Object.entries({
+ open:'原帖加载失败',target:'打开的地址与原帖不符',dialog:'X 页面有弹窗',profile:'未能读取 X 账号',
+ account:'当前 X 账号与代发账号不符',draft:'回复框里已有草稿',prepare:'回复框或发送按钮未就绪',
+ clock:'电脑时间异常',changed:'发送前页面或评论有变化',uncertain:'上次发送结果待核实，该条不会重发'
+}))
+function pauseControls(){
+ const active=pause&&remote()&&pause.pausedAt===companion?.since
+ const canResume=active&&/^[0-9]+-[0-9]+$/.test(pause.pauseId)
+ const pending=canResume&&companion.resumeId===pause.pauseId
+ const notice=$('pauseInfo'),button=$('resumeQueue')
+ notice.hidden=!active||tab!=='feed'||hist
+ button.hidden=!canResume||pending
+ button.disabled=!!saving||!online
+ if(!active)return ''
+ const reason=reasons.get(pause.reason)||'旧版没有记录暂停原因'
+ const msg=pending?'已请求恢复，等待电脑确认':'代发已暂停 · '+reason
+ notice.textContent=msg+' ›'
+ return msg+(pending?'。请稍后刷新。':canResume?'。核对后可继续发送其他已同意的评论。':'。请在电脑端核对进度。')
+}
+$('resumeQueue').onclick=()=>{
+ if(!pause||!online||saving||!remote()||pause.pausedAt!==companion?.since)return
+ const id=pause.pauseId
+ $('prompt').textContent='恢复电脑代发？'
+ $('detail').textContent='仅继续处理已同意且仍有效的评论。已发出或结果待核实的评论不会重发。'
+ $('yes').onclick=()=>{
+  $('confirm').close()
+  if(!pause||pause.pauseId!==id||!remote()||pause.pausedAt!==companion?.since)return tip('状态已变化，请刷新')
+  submitReview({},()=>tip('已请求恢复，等待电脑确认'),undefined,id)
+ }
+ $('confirm').showModal()
+}
 function controls(){
+ const pauseText=pauseControls()
  $('dispatch').hidden=!Phone.cloud()||!Phone.review
  for(const button of $('dispatchMode').children){
   button.disabled=!!saving
   button.setAttribute('aria-pressed',String(!!companion&&button.dataset.mode===state.replyMode))
  }
- $('dispatchHint').textContent=saving?'正在连接并保存，请稍候…':reviewMessage||(!online?'可直接选模式，确认后连接审核文件。':
+ $('dispatchHint').textContent=saving?'正在连接并保存，请稍候…':reviewMessage||pauseText||(!online?'可直接选模式，确认后连接审核文件。':
   remote()?'点「同意」才会公开回复。未处理的评论不会发送。':'关闭时，全部同意仅整理本机待发列表。')
 }
-function submitReview(items,after,mode){
+function submitReview(items,after,mode,resumeId){
  if(!mode&&(!online||!companion))return tip('审核未连接，请刷新。云端任务可能仍在运行')
  if(saving)return tip('上一项正在同步，请稍后再试')
  const source=mode&&Phone.reviewSource?Phone.reviewSource():companion?.source
  if(!source){reviewMessage='请先重新授权原 Google 账号。';controls();return}
  saving={after,items};controls()
- Phone.review(JSON.stringify({source,since:companion?.since,items,mode}))
+ Phone.review(JSON.stringify({source,since:companion?.since,items,mode,resumeId}))
 }
 $('dispatchMode').onclick=e=>{
  const mode=e.target.closest('button')?.dataset.mode
@@ -212,7 +248,7 @@ function applyReview(op,s){
     r.status=label;r.locked=true;delete r.approved;changed=true
    }
   }
-  if(data.issue&&remote()&&data.pausedAt===companion?.since)tip('电脑代发已暂停，请检查 Ego Lite 和登录状态')
+  pause=data.issue?data:null
  }else{
   const before=remote()
   const legacy=data.mode!=='off'&&(data.mode!=='approved'||data.policy!=='tap-v1')
@@ -256,7 +292,7 @@ function approveRemote(rows){
  let items={}
  for(let r of rows)items[r.id]={op:'approve',tap:true,text:(r.second?r.alt:r.t).trim(),u:r.u}
  submitReview(items,()=>{
-  approvedOnly=rows.length>1||approvedOnly
+  approvedOnly=false
   tip('已同意 '+rows.length+' 条，等待电脑发送',()=>holdRows(rows))
  })
 }
@@ -319,7 +355,7 @@ $('approve').onclick=()=>{
  }
  const before=approvedOnly
  for(const r of rows)r.approved=true
- approvedOnly=true;save();render();scrollTo(0,0)
+ approvedOnly=false;save();render();scrollTo(0,0)
  tip('已同意 '+rows.length+' 条，仍需在 X 发送',()=>{
   for(const r of rows)if(!r.status&&!r.remoteApproved)delete r.approved
   approvedOnly=before;save();render()
@@ -676,6 +712,8 @@ function setCount(n){
 function render(){
  resetNeighbor()
  prune()
+ if(approvedOnly&&!state.feed.some(r=>!r.status&&r.approved))approvedOnly=false
+ pauseControls()
  updateLanes()
  let feed=tab==='feed',rows=feed?laneRows(lane):[]
  $('heading').textContent=hist?(feed?'评论记录':'发布记录'):'拾句'
@@ -773,7 +811,7 @@ function receive(op,s){
   }
   if(op==='error'){writing=false;clock();return tip(s)}
   if(op==='bound'){
-   companion=null;online=false;reviewMessage=''
+   companion=null;online=false;reviewMessage='';pause=null
    loginMessage=''
    badge();$('setup').close()
    if(!list.querySelector('article'))render()
@@ -792,13 +830,20 @@ function receive(op,s){
    let n=merge(obj.rows,true);if(n)added+=n
    if(tab!=='feed'||(hist&&!moved)){if(n)tip('新增 '+n+' 条评论');return}
    let here=state.feed.slice(0,n).filter(r=>laneOf(r)===lane).length
-   if(n&&!here&&state.lane&&!moved){
+   if(n&&approvedOnly){
+    approvedOnly=false
+    old=[]
+    scrollTo(0,0)
+    updateLanes()
+    added=0
+    tip('新增 '+n+' 条，已返回全部')
+   }else if(n&&!here&&state.lane&&!moved){
     updateLanes();tip((lane==='friends'?'大V':'蓝V交友')+'新增 '+n+' 条');added-=n
     if(!state.feed.some(r=>!r.status&&Date.now()-(r.restored||r.at)>=day))return
    }else if(n&&scrollY>50){
     added-=n-here
     $('notice').textContent='↑  '+added+' 条新推荐';$('notice').hidden=false
-   }else if(n){added=0;manual=false;tip('新增 '+n+' 条')}
+   }else if(n){old=[];added=0;manual=false;tip('新增 '+n+' 条')}
    if(!n&&!moved&&list.querySelector('article')&&!state.feed.some(r=>!r.status&&Date.now()-(r.restored||r.at)>=day))return
   }else if(op==='posts'){
    if(!Array.isArray(obj.rounds)||!obj.rounds.every(r=>/^[\w-]{1,80}$/.test(r.id)&&Number.isFinite(r.until)&&Array.isArray(r.items)&&r.items.length<=3&&r.items.every(x=>typeof x==='string')))throw Error()

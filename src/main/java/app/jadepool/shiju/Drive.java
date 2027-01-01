@@ -162,6 +162,7 @@ final class Drive implements Posting.Cloud {
         if(changes.has("mode")){
             String mode=changes.getString("mode");
             if(!mode.equals("off")&&!mode.equals("approved"))throw new IOException();
+            q.remove("resumeId");
             q.put("mode",mode).put("since",now).put("policy","tap-v1");
             items=new JSONObject();
             q.put("items",items);
@@ -173,6 +174,15 @@ final class Drive implements Posting.Cloud {
         }
         JSONObject updates=changes.getJSONObject("items");
         if(changes.has("mode")&&updates.length()!=0)throw new IOException();
+        if(changes.has("resumeId")){
+            if(changes.has("mode")||updates.length()!=0)throw new IOException();
+            String pause=changes.getString("resumeId");
+            JSONObject r=receipts();
+            if(!source.equals(r.optString("source"))||!r.optBoolean("issue")||
+               r.optLong("pausedAt")!=q.getLong("since")||!pause.matches("[0-9]+-[0-9]+")||
+               !pause.equals(r.optString("pauseId")))throw new LinkError("暂停状态已变化，请刷新后重试。");
+            q.put("resumeId",pause);
+        }
         keys=updates.names();
         if(keys!=null)for(int i=0;i<keys.length();i++){
             String k=keys.getString(i);
